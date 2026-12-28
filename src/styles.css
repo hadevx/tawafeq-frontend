@@ -316,6 +316,7 @@ h1 {
   border-radius: 50%;
   background: var(--bg);
   color: var(--acc);
+  object-fit: cover;
   font-style: normal;
   font-weight: 500;
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FaThumbsDown, FaThumbsUp, FaTwitter } from "react-icons/fa";
+import avatarPlaceholder from "./x.jpeg";
 
 // const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const API_BASE_URL = "https://tawafeq-backend.vercel.app/api";
@@ -204,9 +205,7 @@ function App() {
       const field = type === "like" ? "likes" : "dislikes";
       setPosts((current) =>
         current.map((post) =>
-          post.id === postId
-            ? { ...post, [field]: (post[field] || 0) + 1 }
-            : post,
+          post.id === postId ? { ...post, [field]: (post[field] || 0) + 1 } : post,
         ),
       );
     } catch (error) {
@@ -311,9 +310,18 @@ function App() {
                 <article className="post-card" key={post.id}>
                   <p className="post-text">{post.text}</p>
                   <div className="post-meta">
-                    <i className="avatar" aria-hidden="true">
-                      {initial}
-                    </i>
+                    {post.name ? (
+                      <i className="avatar" aria-hidden="true">
+                        {initial}
+                      </i>
+                    ) : (
+                      <img
+                        className="avatar"
+                        src={avatarPlaceholder}
+                        alt=""
+                        // style={{ transform: "scale(1.2)" }}
+                      />
+                    )}
                     <div className="post-author">
                       <b>{post.name || "شخص مجهول"}</b>
                       <span>{formatAge(post.createdAt)}</span>
