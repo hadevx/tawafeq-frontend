@@ -252,7 +252,7 @@ function App() {
 
       <main>
         <h1>اكتب الرساله اللي ما راح ترسلها حق احد</h1>
-        <p className="subtitle">هنا، تقدر تقوله.</p>
+        <p className="subtitle">كل شي هني مسموح أخذ راحتك</p>
         <p className="intro muted">اكتب. شارك. اقرأ. يمكن تلقى أحد يحس بنفس شعورك.</p>
 
         <section className="composer-card" aria-labelledby="composer-title">
