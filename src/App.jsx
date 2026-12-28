@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { FaThumbsDown, FaThumbsUp, FaTwitter } from "react-icons/fa";
+import { FaMoon, FaSun, FaThumbsDown, FaThumbsUp, FaTwitter } from "react-icons/fa";
 import avatarPlaceholder from "./x.jpeg";
 
 // const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -88,6 +88,13 @@ function formatAge(timestamp) {
 
 function App() {
   const dialogRef = useRef(null);
+  const [theme, setTheme] = useState(() => {
+    const savedTheme = localStorage.getItem("tawafeq-theme");
+    return savedTheme === "light" || savedTheme === "dark" ? savedTheme : null;
+  });
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
+    window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
   const [posts, setPosts] = useState([]);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
@@ -103,10 +110,27 @@ function App() {
   const [removingPostId, setRemovingPostId] = useState("");
   const [toast, setToast] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const isDarkTheme = theme ? theme === "dark" : systemPrefersDark;
 
   function showToast(message, type = "success") {
     setToast({ message, type });
   }
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const updateSystemTheme = (event) => setSystemPrefersDark(event.matches);
+
+    mediaQuery.addEventListener("change", updateSystemTheme);
+    return () => mediaQuery.removeEventListener("change", updateSystemTheme);
+  }, []);
+
+  useEffect(() => {
+    if (theme) {
+      document.documentElement.dataset.theme = theme;
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
+  }, [theme]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -157,6 +181,12 @@ function App() {
   function openComposer() {
     dialogRef.current?.showModal();
     setIsComposerOpen(true);
+  }
+
+  function toggleTheme() {
+    const nextTheme = isDarkTheme ? "light" : "dark";
+    localStorage.setItem("tawafeq-theme", nextTheme);
+    setTheme(nextTheme);
   }
 
   async function handlePublish(event) {
@@ -271,6 +301,14 @@ function App() {
           placeholder="ابحث في الرسائل..."
           aria-label="ابحث في الرسائل"
         />
+        <button
+          className="theme-toggle"
+          type="button"
+          onClick={toggleTheme}
+          aria-label={isDarkTheme ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"}
+          title={isDarkTheme ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"}>
+          {isDarkTheme ? <FaSun aria-hidden="true" /> : <FaMoon aria-hidden="true" />}
+        </button>
       </header>
 
       <main>
