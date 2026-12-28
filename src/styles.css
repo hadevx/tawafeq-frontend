@@ -212,13 +212,6 @@ h1 {
   font-weight: 500;
 }
 
-.status-message {
-  min-height: 1.8em;
-  margin-top: 8px;
-  color: var(--acc);
-  font-size: 14px;
-}
-
 .section-title {
   margin-bottom: 12px;
   color: var(--mute);
@@ -248,10 +241,46 @@ h1 {
   white-space: pre-wrap;
 }
 
-.post-meta {
+.post-reactions {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  direction: ltr;
+  margin-top: 14px;
+}
+
+.reaction-button {
+  display: inline-flex;
+  min-width: 56px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 4px 10px;
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.reaction-button:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
+.post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
+}
+
+.post-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin-inline-start: auto;
 }
 
 .avatar {
@@ -282,8 +311,11 @@ h1 {
 }
 
 .text-button {
-  margin-inline-start: auto;
   padding: 4px;
+}
+
+.post-actions .text-button {
+  margin-inline-start: 0;
 }
 
 .report-count {
@@ -369,10 +401,6 @@ h1 {
   margin-top: 2px;
 }
 
-.error-message {
-  color: #b42318;
-}
-
 .toast {
   position: fixed;
   z-index: 20;
@@ -386,6 +414,11 @@ h1 {
   box-shadow: 0 10px 30px #0004;
   font-weight: 500;
   animation: enter 0.25s ease-out;
+}
+
+.toast-error {
+  background: #b42318;
+  color: #fff;
 }
 
 .toast:empty {

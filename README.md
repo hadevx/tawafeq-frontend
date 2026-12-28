@@ -16,6 +16,9 @@ Vite serves the frontend on its local development address and proxies `/api`
 requests to `http://localhost:3000`. To use another API base URL, set
 `VITE_API_BASE_URL` in a local `.env` file.
 
+Readers can repeatedly like or dislike any post without signing in. Each
+reaction is counted and saved by the backend.
+
 The optional moderation panel asks for the backend's admin key at runtime and
 holds it only in page memory. Do not put an admin key in a `VITE_` environment
 variable or ship it in the frontend bundle.

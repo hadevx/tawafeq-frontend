@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { FaThumbsDown, FaThumbsUp } from "react-icons/fa";
 
 // const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const API_BASE_URL = "https://tawafeq-backend.vercel.app/api";
@@ -14,6 +15,8 @@ const apiErrors = {
   rate_limited: "وصلت للحد المسموح. حاول مرة ثانية بعد قليل.",
   http_429: "وصلت للحد المسموح. حاول مرة ثانية بعد قليل.",
   http_502: "تعذر الاتصال بالخادم. حاول مرة ثانية.",
+  not_found: "ميزة التفاعل غير متاحة على الخادم بعد. أعد نشر الـ backend ثم جرّب مجددًا.",
+  http_404: "ميزة التفاعل غير متاحة على الخادم بعد. أعد نشر الـ backend ثم جرّب مجددًا.",
   admin_not_configured: "إدارة المحتوى غير مهيأة على الخادم.",
   unauthorized: "مفتاح الإدارة غير صحيح.",
   post_not_found: "الرسالة غير موجودة أو سبق حذفها.",
@@ -90,18 +93,19 @@ function App() {
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [publishError, setPublishError] = useState("");
   const [isPublishing, setIsPublishing] = useState(false);
-  const [reportedPostIds, setReportedPostIds] = useState(() => new Set());
-  const [reportingPostId, setReportingPostId] = useState("");
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [adminKey, setAdminKey] = useState("");
   const [adminReports, setAdminReports] = useState([]);
   const [adminEnabled, setAdminEnabled] = useState(false);
-  const [adminError, setAdminError] = useState("");
   const [isLoadingAdmin, setIsLoadingAdmin] = useState(false);
   const [removingPostId, setRemovingPostId] = useState("");
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
+
+  function showToast(message, type = "success") {
+    setToast({ message, type });
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -115,7 +119,9 @@ function App() {
       .then((result) => setPosts(result.posts))
       .catch((error) => {
         if (error.name !== "AbortError") {
-          setLoadError(getErrorMessage(error));
+          const message = getErrorMessage(error);
+          setLoadError(message);
+          showToast(message, "error");
         }
       })
       .finally(() => {
@@ -129,7 +135,7 @@ function App() {
 
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = window.setTimeout(() => setToast(""), 3500);
+    const timer = window.setTimeout(() => setToast(null), 3500);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -138,27 +144,35 @@ function App() {
     [adminReports],
   );
 
+  const toastElement = toast ? (
+    <div
+      className={`toast${toast.type === "error" ? " toast-error" : ""}`}
+      role={toast.type === "error" ? "alert" : "status"}
+      aria-live={toast.type === "error" ? "assertive" : "polite"}>
+      {toast.message}
+    </div>
+  ) : null;
+
   function openComposer() {
-    setPublishError("");
     dialogRef.current?.showModal();
+    setIsComposerOpen(true);
   }
 
   async function handlePublish(event) {
     event.preventDefault();
     const text = draft.trim();
     const nickname = name.trim();
-    setPublishError("");
 
     if (text.length < 3 || text.length > 1000) {
-      setPublishError("اكتب رسالة من 3 إلى 1000 حرف.");
+      showToast("اكتب رسالة من 3 إلى 1000 حرف.", "error");
       return;
     }
     if (nickname.length > 30) {
-      setPublishError("الاسم المستعار لازم يكون 30 حرف أو أقل.");
+      showToast("الاسم المستعار لازم يكون 30 حرف أو أقل.", "error");
       return;
     }
     if (contactDetailsPattern.test(`${text} ${nickname}`)) {
-      setPublishError("لا تنشر أرقامًا أو إيميلات أو روابط.");
+      showToast("لا تنشر أرقامًا أو إيميلات أو روابط.", "error");
       return;
     }
 
@@ -171,31 +185,42 @@ function App() {
       setDraft("");
       setName("");
       dialogRef.current?.close();
-      setToast("انتشرت رسالتك ✓");
+      showToast("انتشرت رسالتك ✓");
       setRefreshVersion((version) => version + 1);
     } catch (error) {
-      setPublishError(getErrorMessage(error));
+      showToast(getErrorMessage(error), "error");
     } finally {
       setIsPublishing(false);
     }
   }
 
-  async function handleReport(postId) {
-    setReportingPostId(postId);
+  async function handleReaction(postId, type) {
     try {
-      await apiRequest(`/posts/${postId}/reports`, { method: "POST" });
-      setReportedPostIds((current) => new Set(current).add(postId));
-      setToast("وصل بلاغك، شكرًا لك.");
+      await apiRequest(`/posts/${postId}/reactions`, {
+        method: "POST",
+        body: JSON.stringify({ type }),
+      });
+
+      const field = type === "like" ? "likes" : "dislikes";
+      setPosts((current) =>
+        current.map((post) =>
+          post.id === postId
+            ? { ...post, [field]: (post[field] || 0) + 1 }
+            : post,
+        ),
+      );
     } catch (error) {
-      setToast(getErrorMessage(error));
-    } finally {
-      setReportingPostId("");
+      showToast(getErrorMessage(error), "error");
     }
   }
 
   async function handleAdminLogin(event) {
     event.preventDefault();
-    setAdminError("");
+    if (!adminKey.trim()) {
+      showToast("أدخل مفتاح الإدارة.", "error");
+      return;
+    }
+
     setIsLoadingAdmin(true);
 
     try {
@@ -206,7 +231,7 @@ function App() {
       setAdminEnabled(true);
     } catch (error) {
       setAdminEnabled(false);
-      setAdminError(getErrorMessage(error));
+      showToast(getErrorMessage(error), "error");
     } finally {
       setIsLoadingAdmin(false);
     }
@@ -218,7 +243,6 @@ function App() {
     }
 
     setRemovingPostId(postId);
-    setAdminError("");
     try {
       await apiRequest(`/admin/posts/${postId}`, {
         method: "DELETE",
@@ -226,9 +250,9 @@ function App() {
       });
       setAdminReports((current) => current.filter((report) => report.post.id !== postId));
       setRefreshVersion((version) => version + 1);
-      setToast("تم حذف الرسالة.");
+      showToast("تم حذف الرسالة.");
     } catch (error) {
-      setAdminError(getErrorMessage(error));
+      showToast(getErrorMessage(error), "error");
     } finally {
       setRemovingPostId("");
     }
@@ -272,11 +296,6 @@ function App() {
           </h2>
 
           {isLoading && <p className="feed-message muted">لحظة…</p>}
-          {!isLoading && loadError && (
-            <p className="feed-message error-message" role="alert">
-              {loadError}
-            </p>
-          )}
           {!isLoading && !loadError && posts.length === 0 && (
             <p className="feed-message muted">
               {query.trim() ? "ما لقينا رسالة بهالكلام." : "لسه ما أحد كتب. ابدأ أنت."}
@@ -302,27 +321,35 @@ function App() {
                     {adminEnabled && reportCount > 0 && (
                       <small className="report-count">عليها {reportCount} بلاغ</small>
                     )}
-                    {adminEnabled ? (
-                      <button
-                        className="text-button"
-                        type="button"
-                        disabled={removingPostId === post.id}
-                        onClick={() => handleRemove(post.id)}>
-                        {removingPostId === post.id ? "جارٍ الحذف…" : "أزل"}
-                      </button>
-                    ) : (
-                      <button
-                        className="text-button"
-                        type="button"
-                        disabled={reportedPostIds.has(post.id) || reportingPostId === post.id}
-                        onClick={() => handleReport(post.id)}>
-                        {reportedPostIds.has(post.id)
-                          ? "وصل بلاغك"
-                          : reportingPostId === post.id
-                            ? "جارٍ الإرسال…"
-                            : "بلّغ"}
-                      </button>
-                    )}
+                    <div className="post-actions">
+                      {adminEnabled && (
+                        <button
+                          className="text-button"
+                          type="button"
+                          disabled={removingPostId === post.id}
+                          onClick={() => handleRemove(post.id)}>
+                          {removingPostId === post.id ? "جارٍ الحذف…" : "أزل"}
+                        </button>
+                      )}
+                      <div className="post-reactions" aria-label="التفاعل مع الرسالة">
+                        <button
+                          className="reaction-button"
+                          type="button"
+                          aria-label={`إعجاب، ${post.likes || 0}`}
+                          onClick={() => handleReaction(post.id, "like")}>
+                          <FaThumbsUp aria-hidden="true" />
+                          <span>{post.likes || 0}</span>
+                        </button>
+                        <button
+                          className="reaction-button"
+                          type="button"
+                          aria-label={`عدم إعجاب، ${post.dislikes || 0}`}
+                          onClick={() => handleReaction(post.id, "dislike")}>
+                          <FaThumbsDown aria-hidden="true" />
+                          <span>{post.dislikes || 0}</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </article>
               );
@@ -343,17 +370,11 @@ function App() {
               onChange={(event) => setAdminKey(event.target.value)}
               placeholder="مفتاح الإدارة"
               aria-label="مفتاح الإدارة"
-              required
             />
             <button className="button button-primary" type="submit" disabled={isLoadingAdmin}>
               {isLoadingAdmin ? "جارٍ التحقق…" : adminEnabled ? "تحديث البلاغات" : "دخول المشرف"}
             </button>
           </form>
-          {adminError && (
-            <p className="error-message" role="alert">
-              {adminError}
-            </p>
-          )}
           {adminEnabled && <p className="muted">وضع الإشراف مفعّل لهذه الجلسة.</p>}
         </details>
       </main>
@@ -362,6 +383,7 @@ function App() {
         ref={dialogRef}
         className="composer-dialog"
         aria-labelledby="dialog-title"
+        onClose={() => setIsComposerOpen(false)}
         onClick={(event) => {
           if (event.target === dialogRef.current) {
             dialogRef.current.close();
@@ -376,7 +398,6 @@ function App() {
             placeholder="اكتب هنا..."
             aria-label="رسالتك"
             autoFocus
-            required
           />
           <p className="character-count muted">{draft.length} / 1000</p>
           <input
@@ -394,20 +415,16 @@ function App() {
           </button>
         </form>
         <p className="dialog-note muted">الكل بيقرأ رسالتك، وما تقدر تمسحها بعد النشر.</p>
-        <p className="status-message" role="status" aria-live="polite">
-          {publishError}
-        </p>
         <button
           className="text-button close-button"
           type="button"
           onClick={() => dialogRef.current?.close()}>
           إغلاق
         </button>
+        {isComposerOpen && toastElement}
       </dialog>
 
-      <div className="toast" role="status" aria-live="polite">
-        {toast}
-      </div>
+      {!isComposerOpen && toastElement}
     </>
   );
 }
