@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { FaThumbsDown, FaThumbsUp } from "react-icons/fa";
+import { FaThumbsDown, FaThumbsUp, FaTwitter } from "react-icons/fa";
 
 // const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const API_BASE_URL = "https://tawafeq-backend.vercel.app/api";
@@ -378,6 +378,18 @@ function App() {
           {adminEnabled && <p className="muted">وضع الإشراف مفعّل لهذه الجلسة.</p>}
         </details>
       </main>
+
+      <footer className="site-footer">
+        <span>Created by</span>
+        <a
+          href="https://x.com/lostinmarbia"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="حساب lostinmarbia على X">
+          <FaTwitter aria-hidden="true" />
+          <span>@lostinmarbia</span>
+        </a>
+      </footer>
 
       <dialog
         ref={dialogRef}
