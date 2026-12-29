@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { FaMoon, FaSun, FaThumbsDown, FaThumbsUp, FaTwitter } from "react-icons/fa";
-import avatarPlaceholder from "./x.jpeg";
+import {
+  FaMoon,
+  FaPlus,
+  FaSearch,
+  FaSun,
+  FaThumbsDown,
+  FaThumbsUp,
+  FaTwitter,
+} from "react-icons/fa";
 
 // const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const API_BASE_URL = "https://tawafeq-backend.vercel.app/api";
@@ -93,11 +100,8 @@ function App() {
   const commentDialogRef = useRef(null);
   const [theme, setTheme] = useState(() => {
     const savedTheme = localStorage.getItem("tawafeq-theme");
-    return savedTheme === "light" || savedTheme === "dark" ? savedTheme : null;
+    return savedTheme === "light" ? "light" : "dark";
   });
-  const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
-    window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
   const [posts, setPosts] = useState([]);
   const [commentsByPost, setCommentsByPost] = useState({});
   const [expandedComments, setExpandedComments] = useState(() => new Set());
@@ -121,19 +125,11 @@ function App() {
   const [removingPostId, setRemovingPostId] = useState("");
   const [toast, setToast] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const isDarkTheme = theme ? theme === "dark" : systemPrefersDark;
+  const isDarkTheme = theme === "dark";
 
   function showToast(message, type = "success") {
     setToast({ message, type });
   }
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const updateSystemTheme = (event) => setSystemPrefersDark(event.matches);
-
-    mediaQuery.addEventListener("change", updateSystemTheme);
-    return () => mediaQuery.removeEventListener("change", updateSystemTheme);
-  }, []);
 
   useEffect(() => {
     if (theme) {
@@ -465,18 +461,26 @@ function App() {
     <>
       <header className="site-header">
         <a className="brand" href="/" aria-label="توافق فكري، الرئيسية">
-          توافق فكري.
+          <span className="brand-symbol" aria-hidden="true">
+            ت
+          </span>
+          <span>
+            توافق فكري<span className="brand-period">.</span>
+          </span>
         </a>
-        <input
-          id="search"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="ابحث في الرسائل..."
-          aria-label="ابحث في الرسائل"
-        />
+        <label className="search-wrap" htmlFor="search">
+          <FaSearch aria-hidden="true" />
+          <input
+            id="search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="ابحث في الرسائل..."
+            aria-label="ابحث في الرسائل"
+          />
+        </label>
         <button
-          className="theme-toggle"
+          className="theme-toggle settings-button"
           type="button"
           onClick={toggleTheme}
           aria-label={isDarkTheme ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"}
@@ -486,25 +490,41 @@ function App() {
       </header>
 
       <main>
-        <h1>اكتب الرساله اللي ما راح ترسلها حق احد</h1>
-        <p className="subtitle">كل شي هني مسموح أخذ راحتك</p>
-        <p className="intro muted">اكتب. شارك. اقرأ. يمكن تلقى أحد يحس بنفس شعورك.</p>
+        <section className="hero" aria-labelledby="hero-title">
+          <p className="hero-kicker">
+            <span className="status-dot" /> مساحة لكلامك
+          </p>
+          <h1 id="hero-title">اكتب الرساله اللي ما راح ترسلها حق احد</h1>
+          <p className="subtitle">كل شي هني مسموح أخذ راحتك</p>
+          <p className="intro muted">اكتب. شارك. اقرأ. يمكن تلقى أحد يحس بنفس شعورك.</p>
+        </section>
 
         <section className="composer-card" aria-labelledby="composer-title">
-          <h2 id="composer-title">شنو ودك تقولنا اليوم</h2>
-          <p className="muted">مساحة تنتظر كلماتك...</p>
+          <div className="composer-copy">
+            <span className="composer-label">مساحة مجهولة، صوتك مسموع</span>
+            <h2 id="composer-title">شنو ودك تقولنا اليوم</h2>
+            <p className="muted">مساحة تنتظر كلماتك...</p>
+          </div>
           <button
-            className="button button-primary button-wide"
+            className="button button-primary composer-cta"
             type="button"
             onClick={openComposer}>
             ← اكتب اللي بخاطرك
           </button>
         </section>
 
-        <section aria-labelledby="feed-title">
-          <h2 className="section-title" id="feed-title">
-            من أفكار الناس اليوم
-          </h2>
+        <section className="feed-section" aria-labelledby="feed-title">
+          <div className="feed-heading">
+            <div>
+              <span className="section-kicker">مساحة مشتركة</span>
+              <h2 className="section-title" id="feed-title">
+                من أفكار الناس اليوم
+              </h2>
+            </div>
+            <span className="feed-live">
+              <span className="status-dot" /> أفكار حقيقية
+            </span>
+          </div>
 
           {isLoading && <p className="feed-message muted">لحظة…</p>}
           {!isLoading && !loadError && posts.length === 0 && (
@@ -527,12 +547,9 @@ function App() {
                         {initial}
                       </i>
                     ) : (
-                      <img
-                        className="avatar"
-                        src={avatarPlaceholder}
-                        alt=""
-                        // style={{ transform: "scale(1.2)" }}
-                      />
+                      <i className="avatar avatar-anonymous" aria-hidden="true">
+                        ؟
+                      </i>
                     )}
                     <div className="post-author">
                       <b>{post.name || "شخص مجهول"}</b>
@@ -720,6 +737,11 @@ function App() {
         </button>
         {isComposerOpen && toastElement}
       </dialog>
+
+      <button className="share-fab" type="button" onClick={openComposer}>
+        <FaPlus aria-hidden="true" />
+        <span>شارك فكرتك الآن</span>
+      </button>
 
       <dialog
         ref={commentDialogRef}
