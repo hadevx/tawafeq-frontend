@@ -25,5 +25,5 @@ nickname, and load older comments. Comments are public and anonymous.
 The optional moderation panel asks for the backend's admin key at runtime and
 holds it only in page memory. Moderators can remove posts and comments. Do not
 put an admin key in a `VITE_` environment variable or ship it in the frontend
-bundle. Admins can also set the site-wide avatar style to initials or the
-`pa.jpg` image.
+bundle. Anonymous posts use `x.jpeg` and named posts use the author's initial by
+default; admins can set `pa.jpg` for individual posts.

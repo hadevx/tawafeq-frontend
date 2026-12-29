@@ -607,27 +607,14 @@ h1 {
   flex: none;
 }
 
-.admin-avatar-setting {
-  display: grid;
-  max-width: 360px;
-  gap: 6px;
-  margin-top: 16px;
-  color: var(--ink);
-}
-
-.admin-avatar-setting select {
-  width: 100%;
+.avatar-admin-toggle {
+  align-self: flex-start;
+  margin-top: 2px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 12px;
-  background: var(--surface-raised);
-  color: var(--ink);
-  font: inherit;
-}
-
-.admin-avatar-setting small {
-  color: var(--mute);
-  font-size: 11px;
+  border-radius: 999px;
+  padding: 1px 7px;
+  color: var(--acc);
+  font-size: 10px;
 }
 
 .site-footer {

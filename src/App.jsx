@@ -7,7 +7,8 @@ import {
   FaThumbsUp,
   FaTwitter,
 } from "react-icons/fa";
-import avatarImage from "../pa.jpg";
+import anonymousAvatar from "./x.jpeg";
+import paAvatar from "../pa.jpg";
 
 // const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const API_BASE_URL = "https://tawafeq-backend.vercel.app/api";
@@ -123,10 +124,8 @@ function App() {
   const [adminReports, setAdminReports] = useState([]);
   const [adminEnabled, setAdminEnabled] = useState(false);
   const [isLoadingAdmin, setIsLoadingAdmin] = useState(false);
-  const [avatarStyle, setAvatarStyle] = useState("image");
-  const [isLoadingAvatarStyle, setIsLoadingAvatarStyle] = useState(true);
-  const [isSavingAvatarStyle, setIsSavingAvatarStyle] = useState(false);
   const [removingPostId, setRemovingPostId] = useState("");
+  const [updatingAvatarPostId, setUpdatingAvatarPostId] = useState("");
   const [toast, setToast] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [isAtPageBottom, setIsAtPageBottom] = useState(false);
@@ -143,24 +142,6 @@ function App() {
       document.documentElement.removeAttribute("data-theme");
     }
   }, [theme]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    apiRequest("/settings/avatar", { signal: controller.signal })
-      .then((result) => setAvatarStyle(result.style))
-      .catch((error) => {
-        if (error.name !== "AbortError") {
-          showToast(getErrorMessage(error), "error");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsLoadingAvatarStyle(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -435,21 +416,25 @@ function App() {
     }
   }
 
-  async function handleAvatarStyleChange(event) {
-    const style = event.target.value;
-    setIsSavingAvatarStyle(true);
+  async function handleAvatarChange(post) {
+    const style = post.avatarStyle === "pa" ? "default" : "pa";
+    setUpdatingAvatarPostId(post.id);
     try {
-      const result = await apiRequest("/admin/settings/avatar", {
+      const result = await apiRequest(`/admin/posts/${post.id}/avatar`, {
         method: "PUT",
         headers: { "x-admin-key": adminKey },
         body: JSON.stringify({ style }),
       });
-      setAvatarStyle(result.style);
-      showToast("تم تحديث مظهر صور المستخدمين.");
+      setPosts((current) =>
+        current.map((item) =>
+          item.id === post.id ? { ...item, avatarStyle: result.style } : item,
+        ),
+      );
+      showToast(style === "pa" ? "تم تعيين صورة pa.jpg." : "تمت استعادة الصورة الافتراضية.");
     } catch (error) {
       showToast(getErrorMessage(error), "error");
     } finally {
-      setIsSavingAvatarStyle(false);
+      setUpdatingAvatarPostId("");
     }
   }
 
@@ -596,16 +581,31 @@ function App() {
                 <article className="post-card" key={post.id}>
                   <p className="post-text">{post.text}</p>
                   <div className="post-meta">
-                    {avatarStyle === "image" ? (
-                      <img className="avatar avatar-image" src={avatarImage} alt="" />
-                    ) : (
+                    {post.avatarStyle === "pa" ? (
+                      <img className="avatar" src={paAvatar} alt="" />
+                    ) : post.name ? (
                       <i className="avatar" aria-hidden="true">
-                        {post.name ? initial : "؟"}
+                        {initial}
                       </i>
+                    ) : (
+                      <img className="avatar" src={anonymousAvatar} alt="" />
                     )}
                     <div className="post-author">
                       <b>{post.name || "شخص مجهول"}</b>
                       <span>{formatAge(post.createdAt)}</span>
+                      {adminEnabled && (
+                        <button
+                          className="avatar-admin-toggle"
+                          type="button"
+                          disabled={Boolean(updatingAvatarPostId)}
+                          onClick={() => handleAvatarChange(post)}>
+                          {updatingAvatarPostId === post.id
+                            ? "جارٍ التغيير…"
+                            : post.avatarStyle === "pa"
+                              ? "استعادة الصورة"
+                              : "تعيين pa.jpg"}
+                        </button>
+                      )}
                     </div>
                     {adminEnabled && reportCount > 0 && (
                       <small className="report-count">عليها {reportCount} بلاغ</small>
@@ -730,20 +730,6 @@ function App() {
             </button>
           </form>
           {adminEnabled && <p className="muted">وضع الإشراف مفعّل لهذه الجلسة.</p>}
-          {adminEnabled && (
-            <label className="admin-avatar-setting" htmlFor="avatar-style">
-              <span>مظهر صور المستخدمين</span>
-              <select
-                id="avatar-style"
-                value={avatarStyle}
-                onChange={handleAvatarStyleChange}
-                disabled={isLoadingAvatarStyle || isSavingAvatarStyle}>
-                <option value="image">صورة pa.jpg</option>
-                <option value="initial">الحرف الأول</option>
-              </select>
-              <small>سيظهر الاختيار نفسه للزوار جميعًا.</small>
-            </label>
-          )}
         </details>
       </main>
 
