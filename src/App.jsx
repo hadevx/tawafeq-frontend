@@ -11,13 +11,14 @@ const apiErrors = {
   api_unreachable: "تعذر الاتصال بالخادم. حاول مرة ثانية.",
   invalid_server_response: "وصل رد غير مفهوم من الخادم.",
   text_must_be_3_to_1000_characters: "اكتب رسالة من 3 إلى 1000 حرف.",
+  comment_text_must_be_3_to_500_characters: "اكتب تعليقًا من 3 إلى 500 حرف.",
   name_must_be_30_characters_or_less: "الاسم المستعار لازم يكون 30 حرف أو أقل.",
   contact_details_not_allowed: "لا تنشر أرقامًا أو إيميلات أو روابط.",
   rate_limited: "وصلت للحد المسموح. حاول مرة ثانية بعد قليل.",
   http_429: "وصلت للحد المسموح. حاول مرة ثانية بعد قليل.",
   http_502: "تعذر الاتصال بالخادم. حاول مرة ثانية.",
-  not_found: "ميزة التفاعل غير متاحة على الخادم بعد. أعد نشر الـ backend ثم جرّب مجددًا.",
-  http_404: "ميزة التفاعل غير متاحة على الخادم بعد. أعد نشر الـ backend ثم جرّب مجددًا.",
+  not_found: "الميزة غير متاحة على الخادم بعد. أعد نشر الـ backend ثم جرّب مجددًا.",
+  http_404: "الميزة غير متاحة على الخادم بعد. أعد نشر الـ backend ثم جرّب مجددًا.",
   admin_not_configured: "إدارة المحتوى غير مهيأة على الخادم.",
   unauthorized: "مفتاح الإدارة غير صحيح.",
   post_not_found: "الرسالة غير موجودة أو سبق حذفها.",
@@ -96,6 +97,12 @@ function App() {
     window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
   const [posts, setPosts] = useState([]);
+  const [commentsByPost, setCommentsByPost] = useState({});
+  const [expandedComments, setExpandedComments] = useState(() => new Set());
+  const [commentDrafts, setCommentDrafts] = useState({});
+  const [commentNames, setCommentNames] = useState({});
+  const [loadingComments, setLoadingComments] = useState({});
+  const [submittingComments, setSubmittingComments] = useState({});
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
   const [name, setName] = useState("");
@@ -240,6 +247,115 @@ function App() {
       );
     } catch (error) {
       showToast(getErrorMessage(error), "error");
+    }
+  }
+
+  async function loadComments(postId, offset = 0) {
+    setLoadingComments((current) => ({ ...current, [postId]: true }));
+    try {
+      const result = await apiRequest(
+        `/posts/${postId}/comments?limit=20&offset=${offset}`,
+      );
+      setCommentsByPost((current) => {
+        const previous = current[postId];
+        const items =
+          offset === 0 ? result.comments : [...(previous?.items || []), ...result.comments];
+        return {
+          ...current,
+          [postId]: {
+            items: [...new Map(items.map((comment) => [comment.id, comment])).values()].sort(
+              (first, second) =>
+                new Date(first.createdAt).getTime() -
+                new Date(second.createdAt).getTime(),
+            ),
+            total: result.total,
+            hasMore: result.hasMore,
+            loadedCount: offset + result.comments.length,
+            loaded: true,
+          },
+        };
+      });
+    } catch (error) {
+      showToast(getErrorMessage(error), "error");
+    } finally {
+      setLoadingComments((current) => ({ ...current, [postId]: false }));
+    }
+  }
+
+  function toggleComments(postId) {
+    if (expandedComments.has(postId)) {
+      setExpandedComments((current) => {
+        const next = new Set(current);
+        next.delete(postId);
+        return next;
+      });
+      return;
+    }
+
+    setExpandedComments((current) => new Set(current).add(postId));
+    if (!commentsByPost[postId]?.loaded) {
+      loadComments(postId);
+    }
+  }
+
+  async function handleCommentSubmit(event, postId) {
+    event.preventDefault();
+    const text = (commentDrafts[postId] || "").trim();
+    const nickname = (commentNames[postId] || "").trim();
+
+    if (text.length < 3 || text.length > 500) {
+      showToast("اكتب تعليقًا من 3 إلى 500 حرف.", "error");
+      return;
+    }
+    if (nickname.length > 30) {
+      showToast("الاسم المستعار لازم يكون 30 حرف أو أقل.", "error");
+      return;
+    }
+    if (contactDetailsPattern.test(`${text} ${nickname}`)) {
+      showToast("لا تنشر أرقامًا أو إيميلات أو روابط.", "error");
+      return;
+    }
+
+    setSubmittingComments((current) => ({ ...current, [postId]: true }));
+    try {
+      const result = await apiRequest(`/posts/${postId}/comments`, {
+        method: "POST",
+        body: JSON.stringify({ text, name: nickname }),
+      });
+      setCommentsByPost((current) => {
+        const previous = current[postId] || {
+          items: [],
+          total: 0,
+          hasMore: false,
+          loadedCount: 0,
+          loaded: false,
+        };
+        return {
+          ...current,
+          [postId]: {
+            ...previous,
+            items: [...previous.items, result.comment].sort(
+              (first, second) =>
+                new Date(first.createdAt).getTime() -
+                new Date(second.createdAt).getTime(),
+            ),
+            total: previous.total + 1,
+          },
+        };
+      });
+      setPosts((current) =>
+        current.map((post) =>
+          post.id === postId
+            ? { ...post, commentCount: (post.commentCount || 0) + 1 }
+            : post,
+        ),
+      );
+      setCommentDrafts((current) => ({ ...current, [postId]: "" }));
+      showToast("تمت إضافة تعليقك.");
+    } catch (error) {
+      showToast(getErrorMessage(error), "error");
+    } finally {
+      setSubmittingComments((current) => ({ ...current, [postId]: false }));
     }
   }
 
@@ -395,8 +511,97 @@ function App() {
                           <span>{post.dislikes || 0}</span>
                         </button>
                       </div>
+                      <button
+                        className="comments-toggle"
+                        type="button"
+                        disabled={loadingComments[post.id] && !commentsByPost[post.id]}
+                        aria-expanded={expandedComments.has(post.id)}
+                        onClick={() => toggleComments(post.id)}>
+                        التعليقات ({post.commentCount || 0})
+                      </button>
                     </div>
                   </div>
+                  {expandedComments.has(post.id) && (
+                    <section className="comments-panel" aria-label="تعليقات الرسالة">
+                      <h3>التعليقات</h3>
+                      {loadingComments[post.id] && !commentsByPost[post.id] && (
+                        <p className="muted">جارٍ تحميل التعليقات…</p>
+                      )}
+                      {!loadingComments[post.id] && !commentsByPost[post.id]?.loaded && (
+                        <button
+                          className="text-button load-comments"
+                          type="button"
+                          onClick={() => loadComments(post.id)}>
+                          إعادة تحميل التعليقات
+                        </button>
+                      )}
+                      {commentsByPost[post.id]?.items.map((comment) => (
+                        <article className="comment" key={comment.id}>
+                          <p>{comment.text}</p>
+                          <div className="comment-meta">
+                            <b>{comment.name || "شخص مجهول"}</b>
+                            <span>{formatAge(comment.createdAt)}</span>
+                          </div>
+                        </article>
+                      ))}
+                      {commentsByPost[post.id] &&
+                        commentsByPost[post.id].items.length === 0 &&
+                        !loadingComments[post.id] && (
+                          <p className="muted">ما فيه تعليقات. كن أول من يكتب.</p>
+                        )}
+                      {commentsByPost[post.id]?.hasMore && (
+                        <button
+                          className="text-button load-comments"
+                          type="button"
+                          disabled={loadingComments[post.id]}
+                          onClick={() =>
+                            loadComments(post.id, commentsByPost[post.id].loadedCount)
+                          }>
+                          {loadingComments[post.id] ? "جارٍ التحميل…" : "تحميل تعليقات أقدم"}
+                        </button>
+                      )}
+                      <form
+                        className="comment-form"
+                        onSubmit={(event) => handleCommentSubmit(event, post.id)}>
+                        <textarea
+                          value={commentDrafts[post.id] || ""}
+                          onChange={(event) =>
+                            setCommentDrafts((current) => ({
+                              ...current,
+                              [post.id]: event.target.value,
+                            }))
+                          }
+                          maxLength={500}
+                          placeholder="اكتب تعليقك..."
+                          aria-label="تعليقك"
+                          required
+                        />
+                        <div className="comment-form-footer">
+                          <input
+                            value={commentNames[post.id] || ""}
+                            onChange={(event) =>
+                              setCommentNames((current) => ({
+                                ...current,
+                                [post.id]: event.target.value,
+                              }))
+                            }
+                            maxLength={30}
+                            placeholder="اسم مستعار (اختياري)"
+                            aria-label="اسم مستعار للتعليق (اختياري)"
+                          />
+                          <button
+                            className="button button-primary"
+                            type="submit"
+                            disabled={
+                              submittingComments[post.id] ||
+                              (loadingComments[post.id] && !commentsByPost[post.id])
+                            }>
+                            {submittingComments[post.id] ? "جارٍ الإرسال…" : "أضف تعليقًا"}
+                          </button>
+                        </div>
+                      </form>
+                    </section>
+                  )}
                 </article>
               );
             })}

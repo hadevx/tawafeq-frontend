@@ -330,10 +330,86 @@ h1 {
 
 .post-actions {
   display: flex;
-  flex: none;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-inline-start: auto;
+  justify-content: flex-start;
+}
+
+.comments-toggle {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 4px 10px;
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.comments-toggle:hover {
+  border-color: var(--acc);
+}
+
+.comments-panel {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.comments-panel h3 {
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.comment {
+  margin-bottom: 10px;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+}
+
+.comment > p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.comment-meta {
+  display: flex;
+  gap: 8px;
+  color: var(--mute);
+  font-size: 11px;
+}
+
+.comment-meta b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.load-comments {
+  margin: 0 0 10px;
+  color: var(--acc);
+}
+
+.comment-form textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+
+.comment-form-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.comment-form-footer input {
+  min-width: 0;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+
+.comment-form-footer button {
+  flex: none;
 }
 
 .avatar {
@@ -507,6 +583,11 @@ h1 {
   }
 
   .admin-form {
+    flex-direction: column;
+  }
+
+  .comment-form-footer {
+    align-items: stretch;
     flex-direction: column;
   }
 }
