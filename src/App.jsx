@@ -749,7 +749,6 @@ function App() {
                   <span>مثبتة</span>
                 </div>
               )}
-              <p className="post-text">{detailPost.text}</p>
               <div className="post-meta">
                 {avatarImages[detailPost.avatarId] ? (
                   <img className="avatar" src={avatarImages[detailPost.avatarId]} alt="" />
@@ -769,7 +768,14 @@ function App() {
                       <FaCheckCircle className="verification-icon" aria-label="موثق" />
                     )}
                   </b>
-                  <span>{formatAge(detailPost.createdAt)}</span>
+                </div>
+              </div>
+              <p className="post-text">{detailPost.text}</p>
+              <div className="post-footer">
+                <time className="post-date" dateTime={detailPost.createdAt}>
+                  {formatAge(detailPost.createdAt)}
+                </time>
+                <div className="post-actions">
                   {adminEnabled && (
                     <>
                       <button
@@ -794,12 +800,6 @@ function App() {
                             ? "إلغاء التوثيق"
                             : "توثيق"}
                       </button>
-                    </>
-                  )}
-                </div>
-                <div className="post-actions">
-                  {adminEnabled && (
-                    <div className="detail-admin-actions" aria-label="إدارة الفكرة">
                       <button
                         className="text-button"
                         type="button"
@@ -829,7 +829,7 @@ function App() {
                         onClick={() => handleRemove(detailPost.id)}>
                         {removingPostId === detailPost.id ? "جارٍ الحذف…" : "حذف الفكرة"}
                       </button>
-                    </div>
+                    </>
                   )}
                   <div className="post-reactions" aria-label="التفاعل مع الرسالة">
                     <button
@@ -859,7 +859,6 @@ function App() {
                 )}
                 {detailComments?.items.map((comment) => (
                   <article className="comment" key={comment.id}>
-                    <p>{comment.text}</p>
                     <div className="comment-meta">
                       {avatarImages[comment.avatarId] ? (
                         <img
@@ -879,7 +878,12 @@ function App() {
                           <>مجهول <span className="anonymous-number">#{comment.anonymousNumber}</span></>
                         )}
                       </b>
-                      <span>{formatAge(comment.createdAt)}</span>
+                    </div>
+                    <p>{comment.text}</p>
+                    <div className="comment-footer">
+                      <time className="comment-date" dateTime={comment.createdAt}>
+                        {formatAge(comment.createdAt)}
+                      </time>
                       {adminEnabled && (
                         <button
                           className="text-button comment-delete-button"
@@ -1086,12 +1090,6 @@ function App() {
                       <span>مثبتة</span>
                     </div>
                   )}
-                  <a
-                    className="post-text post-thought-link"
-                    href={`/posts/${post.id}`}
-                    aria-label="فتح الرسالة والتعليقات">
-                    {post.text}
-                  </a>
                   <div className="post-meta">
                     {avatarImages[post.avatarId] ? (
                       <img className="avatar" src={avatarImages[post.avatarId]} alt="" />
@@ -1113,7 +1111,24 @@ function App() {
                           <FaCheckCircle className="verification-icon" aria-label="موثق" />
                         )}
                       </b>
-                      <span>{formatAge(post.createdAt)}</span>
+                    </div>
+                  </div>
+                  <a
+                    className="post-text post-thought-link"
+                    href={`/posts/${post.id}`}
+                    aria-label="فتح الرسالة والتعليقات">
+                    {post.text}
+                  </a>
+                  <div className="post-footer">
+                    <div className="post-footer-meta">
+                      <time className="post-date" dateTime={post.createdAt}>
+                        {formatAge(post.createdAt)}
+                      </time>
+                      {adminEnabled && reportCount > 0 && (
+                        <small className="report-count">عليها {reportCount} بلاغ</small>
+                      )}
+                    </div>
+                    <div className="post-actions">
                       {adminEnabled && (
                         <button
                           className="avatar-admin-toggle"
@@ -1140,11 +1155,6 @@ function App() {
                               : "توثيق"}
                         </button>
                       )}
-                    </div>
-                    {adminEnabled && reportCount > 0 && (
-                      <small className="report-count">عليها {reportCount} بلاغ</small>
-                    )}
-                    <div className="post-actions">
                       {adminEnabled && (
                         <button
                           className="text-button"

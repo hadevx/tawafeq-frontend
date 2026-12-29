@@ -173,7 +173,7 @@ textarea:focus {
 main {
   width: min(100%, 790px);
   margin: 0 auto;
-  padding: 52px 24px 150px;
+  padding: 52px 24px 40px;
 }
 
 .hero {
@@ -398,11 +398,17 @@ h1 {
   margin-top: 18px;
 }
 
+.detail-post-card .post-footer {
+  border-top: 0;
+}
+
 .post-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
+  justify-content: flex-start;
   gap: 11px;
+  direction: ltr;
 }
 
 .avatar {
@@ -431,9 +437,11 @@ h1 {
 .post-author {
   display: flex;
   flex-direction: column;
+  direction: rtl;
   color: var(--mute);
   font-size: 11px;
   line-height: 1.5;
+  text-align: left;
 }
 
 .post-author b {
@@ -451,26 +459,41 @@ h1 {
   unicode-bidi: isolate;
 }
 
+.post-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  direction: ltr;
+}
+
+.post-footer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  direction: rtl;
+}
+
+.post-date {
+  color: var(--mute);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .post-actions {
   display: flex;
-  flex: 1 1 100%;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
-  margin-inline-start: 0;
-}
-
-.detail-admin-actions {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.detail-admin-actions .comment-delete-button {
-  margin-inline-start: 0;
+  margin-inline-start: auto;
+  direction: rtl;
 }
 
 .post-reactions {
@@ -599,8 +622,10 @@ h1 {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-bottom: 8px;
   color: var(--mute);
   font-size: 11px;
+  direction: ltr;
 }
 
 .comment-avatar {
@@ -610,7 +635,21 @@ h1 {
 
 .comment-meta b {
   color: var(--ink);
+  direction: rtl;
   font-weight: 500;
+  text-align: left;
+}
+
+.comment-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  direction: ltr;
+}
+
+.comment-date {
+  color: var(--mute);
+  font-size: 11px;
 }
 
 .comment-delete-button {
@@ -891,7 +930,7 @@ h1 {
   }
 
   main {
-    padding: 38px 17px 138px;
+    padding: 38px 17px 40px;
   }
 
   .hero {
