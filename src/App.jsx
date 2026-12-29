@@ -75,6 +75,8 @@ const apiErrors = {
   invalid_avatar_id: "اختيار الصورة غير صالح.",
   invalid_pin_state: "تعذر تغيير حالة التثبيت.",
   invalid_verification_state: "تعذر تغيير حالة التوثيق.",
+  invalid_comments_state: "تعذر تغيير حالة التعليقات.",
+  comments_closed: "التعليقات مغلقة لهذه الفكرة.",
 };
 
 async function apiRequest(path, options = {}) {
@@ -172,6 +174,7 @@ function App() {
   const [updatingAvatarPostId, setUpdatingAvatarPostId] = useState("");
   const [updatingPinPostId, setUpdatingPinPostId] = useState("");
   const [updatingVerificationPostId, setUpdatingVerificationPostId] = useState("");
+  const [updatingCommentsPostId, setUpdatingCommentsPostId] = useState("");
   const [toast, setToast] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [routePostId, setRoutePostId] = useState(() => {
@@ -578,6 +581,37 @@ function App() {
     }
   }
 
+  async function handleToggleComments(post) {
+    const commentsClosed = !post.commentsClosed;
+    setUpdatingCommentsPostId(post.id);
+    try {
+      const result = await apiRequest(`/admin/posts/${post.id}/comments`, {
+        method: "PUT",
+        headers: { "x-admin-key": adminKey },
+        body: JSON.stringify({ commentsClosed }),
+      });
+      setPosts((current) =>
+        current.map((item) =>
+          item.id === post.id
+            ? { ...item, commentsClosed: result.commentsClosed }
+            : item,
+        ),
+      );
+      setDetailPost((current) =>
+        current?.id === post.id
+          ? { ...current, commentsClosed: result.commentsClosed }
+          : current,
+      );
+      showToast(
+        result.commentsClosed ? "تم إغلاق التعليقات." : "تم فتح التعليقات.",
+      );
+    } catch (error) {
+      showToast(getErrorMessage(error), "error");
+    } finally {
+      setUpdatingCommentsPostId("");
+    }
+  }
+
   async function handleRemove(postId) {
     if (!window.confirm("متأكد إنك تبي تحذف الرسالة؟")) {
       return;
@@ -725,6 +759,9 @@ function App() {
 
               <section className="comments-panel" aria-label="تعليقات الرسالة">
                 <h3>التعليقات ({detailPost.commentCount || 0})</h3>
+                {detailPost.commentsClosed && (
+                  <p className="comments-closed-note">التعليقات مغلقة لهذه الفكرة.</p>
+                )}
                 {detailComments?.items.map((comment) => (
                   <article className="comment" key={comment.id}>
                     <p>{comment.text}</p>
@@ -759,12 +796,14 @@ function App() {
                     {loadingComments[routePostId] ? "جارٍ التحميل…" : "تحميل تعليقات أقدم"}
                   </button>
                 )}
-                <button
-                  className="button button-primary comment-compose-trigger"
-                  type="button"
-                  onClick={() => openCommentDialog(detailPost.id)}>
-                  اكتب تعليقًا
-                </button>
+                {!detailPost.commentsClosed && (
+                  <button
+                    className="button button-primary comment-compose-trigger"
+                    type="button"
+                    onClick={() => openCommentDialog(detailPost.id)}>
+                    اكتب تعليقًا
+                  </button>
+                )}
               </section>
             </article>
           )}
@@ -983,6 +1022,19 @@ function App() {
                         <button
                           className="text-button"
                           type="button"
+                          disabled={updatingCommentsPostId === post.id}
+                          onClick={() => handleToggleComments(post)}>
+                          {updatingCommentsPostId === post.id
+                            ? "جارٍ التغيير…"
+                            : post.commentsClosed
+                              ? "فتح التعليقات"
+                              : "إغلاق التعليقات"}
+                        </button>
+                      )}
+                      {adminEnabled && (
+                        <button
+                          className="text-button"
+                          type="button"
                           disabled={removingPostId === post.id}
                           onClick={() => handleRemove(post.id)}>
                           {removingPostId === post.id ? "جارٍ الحذف…" : "أزل"}
@@ -1013,6 +1065,9 @@ function App() {
                         title="التعليقات">
                         التعليقات ({post.commentCount || 0})
                       </a>
+                      {post.commentsClosed && (
+                        <small className="comments-closed-badge">مغلقة</small>
+                      )}
                     </div>
                   </div>
                 </article>

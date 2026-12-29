@@ -536,6 +536,23 @@ h1 {
   font-size: 11px;
 }
 
+.comments-closed-badge,
+.comments-closed-note {
+  color: var(--mute);
+  font-size: 11px;
+}
+
+.comments-closed-badge {
+  align-self: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.comments-closed-note {
+  margin-bottom: 10px;
+}
+
 .verification-icon {
   margin-inline-start: 5px;
   color: var(--acc);
