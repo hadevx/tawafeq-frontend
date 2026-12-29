@@ -2,12 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   FaMoon,
   FaPlus,
-  FaSearch,
   FaSun,
   FaThumbsDown,
   FaThumbsUp,
   FaTwitter,
 } from "react-icons/fa";
+import avatarImage from "../pa.jpg";
 
 // const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const API_BASE_URL = "https://tawafeq-backend.vercel.app/api";
@@ -30,6 +30,7 @@ const apiErrors = {
   unauthorized: "مفتاح الإدارة غير صحيح.",
   post_not_found: "الرسالة غير موجودة أو سبق حذفها.",
   comment_not_found: "التعليق غير موجود أو سبق حذفه.",
+  invalid_avatar_style: "اختيار الصورة غير صالح.",
 };
 
 async function apiRequest(path, options = {}) {
@@ -122,9 +123,13 @@ function App() {
   const [adminReports, setAdminReports] = useState([]);
   const [adminEnabled, setAdminEnabled] = useState(false);
   const [isLoadingAdmin, setIsLoadingAdmin] = useState(false);
+  const [avatarStyle, setAvatarStyle] = useState("image");
+  const [isLoadingAvatarStyle, setIsLoadingAvatarStyle] = useState(true);
+  const [isSavingAvatarStyle, setIsSavingAvatarStyle] = useState(false);
   const [removingPostId, setRemovingPostId] = useState("");
   const [toast, setToast] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [isAtPageBottom, setIsAtPageBottom] = useState(false);
   const isDarkTheme = theme === "dark";
 
   function showToast(message, type = "success") {
@@ -138,6 +143,24 @@ function App() {
       document.documentElement.removeAttribute("data-theme");
     }
   }, [theme]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiRequest("/settings/avatar", { signal: controller.signal })
+      .then((result) => setAvatarStyle(result.style))
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          showToast(getErrorMessage(error), "error");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoadingAvatarStyle(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -170,6 +193,30 @@ function App() {
     const timer = window.setTimeout(() => setToast(null), 3500);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    const updateBottomVisibility = () => {
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      setIsAtPageBottom(
+        maxScroll > 0 && window.scrollY > 0 && window.scrollY >= maxScroll - 24,
+      );
+    };
+
+    window.addEventListener("scroll", updateBottomVisibility, { passive: true });
+    window.addEventListener("resize", updateBottomVisibility);
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(updateBottomVisibility);
+    resizeObserver?.observe(document.body);
+    updateBottomVisibility();
+
+    return () => {
+      window.removeEventListener("scroll", updateBottomVisibility);
+      window.removeEventListener("resize", updateBottomVisibility);
+      resizeObserver?.disconnect();
+    };
+  }, []);
 
   const adminReportCounts = useMemo(
     () => new Map(adminReports.map((report) => [report.post.id, report.count])),
@@ -388,6 +435,24 @@ function App() {
     }
   }
 
+  async function handleAvatarStyleChange(event) {
+    const style = event.target.value;
+    setIsSavingAvatarStyle(true);
+    try {
+      const result = await apiRequest("/admin/settings/avatar", {
+        method: "PUT",
+        headers: { "x-admin-key": adminKey },
+        body: JSON.stringify({ style }),
+      });
+      setAvatarStyle(result.style);
+      showToast("تم تحديث مظهر صور المستخدمين.");
+    } catch (error) {
+      showToast(getErrorMessage(error), "error");
+    } finally {
+      setIsSavingAvatarStyle(false);
+    }
+  }
+
   async function handleRemove(postId) {
     if (!window.confirm("متأكد إنك تبي تحذف الرسالة؟")) {
       return;
@@ -461,26 +526,18 @@ function App() {
     <>
       <header className="site-header">
         <a className="brand" href="/" aria-label="توافق فكري، الرئيسية">
-          <span className="brand-symbol" aria-hidden="true">
-            ت
-          </span>
-          <span>
-            توافق فكري<span className="brand-period">.</span>
-          </span>
+          توافق فكري.
         </a>
-        <label className="search-wrap" htmlFor="search">
-          <FaSearch aria-hidden="true" />
-          <input
-            id="search"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="ابحث في الرسائل..."
-            aria-label="ابحث في الرسائل"
-          />
-        </label>
+        <input
+          id="search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="ابحث في الرسائل..."
+          aria-label="ابحث في الرسائل"
+        />
         <button
-          className="theme-toggle settings-button"
+          className="theme-toggle"
           type="button"
           onClick={toggleTheme}
           aria-label={isDarkTheme ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"}
@@ -521,9 +578,6 @@ function App() {
                 من أفكار الناس اليوم
               </h2>
             </div>
-            <span className="feed-live">
-              <span className="status-dot" /> أفكار حقيقية
-            </span>
           </div>
 
           {isLoading && <p className="feed-message muted">لحظة…</p>}
@@ -542,13 +596,11 @@ function App() {
                 <article className="post-card" key={post.id}>
                   <p className="post-text">{post.text}</p>
                   <div className="post-meta">
-                    {post.name ? (
-                      <i className="avatar" aria-hidden="true">
-                        {initial}
-                      </i>
+                    {avatarStyle === "image" ? (
+                      <img className="avatar avatar-image" src={avatarImage} alt="" />
                     ) : (
-                      <i className="avatar avatar-anonymous" aria-hidden="true">
-                        ؟
+                      <i className="avatar" aria-hidden="true">
+                        {post.name ? initial : "؟"}
                       </i>
                     )}
                     <div className="post-author">
@@ -678,6 +730,20 @@ function App() {
             </button>
           </form>
           {adminEnabled && <p className="muted">وضع الإشراف مفعّل لهذه الجلسة.</p>}
+          {adminEnabled && (
+            <label className="admin-avatar-setting" htmlFor="avatar-style">
+              <span>مظهر صور المستخدمين</span>
+              <select
+                id="avatar-style"
+                value={avatarStyle}
+                onChange={handleAvatarStyleChange}
+                disabled={isLoadingAvatarStyle || isSavingAvatarStyle}>
+                <option value="image">صورة pa.jpg</option>
+                <option value="initial">الحرف الأول</option>
+              </select>
+              <small>سيظهر الاختيار نفسه للزوار جميعًا.</small>
+            </label>
+          )}
         </details>
       </main>
 
@@ -738,10 +804,12 @@ function App() {
         {isComposerOpen && toastElement}
       </dialog>
 
-      <button className="share-fab" type="button" onClick={openComposer}>
-        <FaPlus aria-hidden="true" />
-        <span>شارك فكرتك الآن</span>
-      </button>
+      {isAtPageBottom && (
+        <button className="share-fab" type="button" onClick={openComposer}>
+          <FaPlus aria-hidden="true" />
+          <span>شارك فكرتك الآن</span>
+        </button>
+      )}
 
       <dialog
         ref={commentDialogRef}
