@@ -389,6 +389,11 @@ h1 {
   white-space: pre-wrap;
 }
 
+.struck-text {
+  text-decoration: line-through;
+  text-decoration-color: var(--mute);
+}
+
 .post-thought-link {
   display: block;
   border-radius: 10px;

@@ -88,6 +88,7 @@ const apiErrors = {
   unauthorized: "مفتاح الإدارة غير صحيح.",
   post_not_found: "الرسالة غير موجودة أو سبق حذفها.",
   comment_not_found: "التعليق غير موجود أو سبق حذفه.",
+  invalid_strikethrough_range: "حدد نصًا صالحًا للشطب.",
   invalid_avatar_style: "اختيار الصورة غير صالح.",
   invalid_avatar_id: "اختيار الصورة غير صالح.",
   invalid_pin_state: "تعذر تغيير حالة التثبيت.",
@@ -142,6 +143,74 @@ function getErrorMessage(error) {
   return apiErrors[error.message] || "صار خطأ غير متوقع. حاول مرة ثانية.";
 }
 
+function getSelectedTextRange(element) {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+    return null;
+  }
+
+  const range = selection.getRangeAt(0);
+  if (!element.contains(range.startContainer) || !element.contains(range.endContainer)) {
+    return null;
+  }
+
+  function getOffset(container, offset) {
+    const precedingText = document.createRange();
+    precedingText.selectNodeContents(element);
+    precedingText.setEnd(container, offset);
+    return precedingText.toString().length;
+  }
+
+  const start = getOffset(range.startContainer, range.startOffset);
+  const end = getOffset(range.endContainer, range.endOffset);
+  return end > start ? { start, end } : null;
+}
+
+function isRangeStruck(struckRanges = [], selectedRange) {
+  return Boolean(
+    selectedRange &&
+      struckRanges.some(
+        (range) => selectedRange.start < range.end && selectedRange.end > range.start,
+      ),
+  );
+}
+
+function renderPostText(text, struckRanges = []) {
+  const ranges = struckRanges
+    .filter(
+      (range) =>
+        Number.isInteger(range.start) &&
+        Number.isInteger(range.end) &&
+        range.start >= 0 &&
+        range.end > range.start &&
+        range.start < text.length,
+    )
+    .sort((first, second) => first.start - second.start);
+  const content = [];
+  let cursor = 0;
+
+  for (const range of ranges) {
+    const start = Math.max(cursor, range.start);
+    const end = Math.min(text.length, range.end);
+    if (start > cursor) {
+      content.push(text.slice(cursor, start));
+    }
+    if (end > start) {
+      content.push(
+        <span className="struck-text" key={`${start}-${end}`}>
+          {text.slice(start, end)}
+        </span>,
+      );
+      cursor = end;
+    }
+  }
+
+  if (cursor < text.length) {
+    content.push(text.slice(cursor));
+  }
+  return content;
+}
+
 function formatAge(timestamp) {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) {
@@ -189,11 +258,13 @@ function App() {
   const [adminReports, setAdminReports] = useState([]);
   const [adminEnabled, setAdminEnabled] = useState(false);
   const [isLoadingAdmin, setIsLoadingAdmin] = useState(false);
+  const [selectedPostTextRanges, setSelectedPostTextRanges] = useState({});
   const [removingPostId, setRemovingPostId] = useState("");
   const [updatingAvatarPostId, setUpdatingAvatarPostId] = useState("");
   const [updatingPinPostId, setUpdatingPinPostId] = useState("");
   const [updatingVerificationPostId, setUpdatingVerificationPostId] = useState("");
   const [updatingCommentsPostId, setUpdatingCommentsPostId] = useState("");
+  const [updatingStrikethroughPostId, setUpdatingStrikethroughPostId] = useState("");
   const [toast, setToast] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [routePostId, setRoutePostId] = useState(() => {
@@ -206,6 +277,11 @@ function App() {
 
   function showToast(message, type = "success") {
     setToast({ message, type });
+  }
+
+  function captureSelectedPostTextRange(postId, event) {
+    const range = getSelectedTextRange(event.currentTarget);
+    setSelectedPostTextRanges((current) => ({ ...current, [postId]: range }));
   }
 
   useEffect(() => {
@@ -644,6 +720,40 @@ function App() {
     }
   }
 
+  async function handleTogglePostStrikethrough(post) {
+    const selectedRange = selectedPostTextRanges[post.id];
+    if (!selectedRange) {
+      showToast("حدد الكلمات التي تبي تشطبها أولًا.", "error");
+      return;
+    }
+
+    setUpdatingStrikethroughPostId(post.id);
+    try {
+      const result = await apiRequest(`/admin/posts/${post.id}/strikethrough`, {
+        method: "PUT",
+        headers: { "x-admin-key": adminKey },
+        body: JSON.stringify(selectedRange),
+      });
+      setPosts((current) =>
+        current.map((item) =>
+          item.id === post.id ? { ...item, struckRanges: result.struckRanges } : item,
+        ),
+      );
+      setDetailPost((current) =>
+        current?.id === post.id ? { ...current, struckRanges: result.struckRanges } : current,
+      );
+      setSelectedPostTextRanges((current) => ({ ...current, [post.id]: null }));
+      window.getSelection()?.removeAllRanges();
+      showToast(
+        result.isStruck ? "تم شطب النص المحدد." : "تم إلغاء الشطب عن النص المحدد.",
+      );
+    } catch (error) {
+      showToast(getErrorMessage(error), "error");
+    } finally {
+      setUpdatingStrikethroughPostId("");
+    }
+  }
+
   async function handleRemove(postId) {
     if (!window.confirm("متأكد إنك تبي تحذف الرسالة؟")) {
       return;
@@ -655,6 +765,7 @@ function App() {
         method: "DELETE",
         headers: { "x-admin-key": adminKey },
       });
+      setPosts((current) => current.filter((post) => post.id !== postId));
       setAdminReports((current) => current.filter((report) => report.post.id !== postId));
       setRefreshVersion((version) => version + 1);
       showToast("تم حذف الرسالة.");
@@ -787,7 +898,12 @@ function App() {
                   </b>
                 </div>
               </div>
-              <p className="post-text">{detailPost.text}</p>
+              <p
+                className="post-text"
+                onMouseUp={(event) => captureSelectedPostTextRange(detailPost.id, event)}
+                onKeyUp={(event) => captureSelectedPostTextRange(detailPost.id, event)}>
+                {renderPostText(detailPost.text, detailPost.struckRanges)}
+              </p>
               <div className="post-footer">
                 <time className="post-date" dateTime={detailPost.createdAt}>
                   {formatAge(detailPost.createdAt)}
@@ -838,6 +954,24 @@ function App() {
                           : detailPost.commentsClosed
                             ? "فتح التعليقات"
                             : "إغلاق التعليقات"}
+                      </button>
+                      <button
+                        className="text-button"
+                        type="button"
+                        disabled={
+                          !selectedPostTextRanges[detailPost.id] ||
+                          updatingStrikethroughPostId === detailPost.id
+                        }
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => handleTogglePostStrikethrough(detailPost)}>
+                        {updatingStrikethroughPostId === detailPost.id
+                          ? "جارٍ التغيير…"
+                          : isRangeStruck(
+                                detailPost.struckRanges,
+                                selectedPostTextRanges[detailPost.id],
+                              )
+                            ? "إلغاء الشطب"
+                            : "شطب المحدد"}
                       </button>
                       <button
                         className="text-button comment-delete-button"
@@ -1132,8 +1266,15 @@ function App() {
                   <a
                     className="post-text post-thought-link"
                     href={`/posts/${post.id}`}
-                    aria-label="فتح الرسالة والتعليقات">
-                    {post.text}
+                    aria-label="فتح الرسالة والتعليقات"
+                    onMouseUp={(event) => captureSelectedPostTextRange(post.id, event)}
+                    onKeyUp={(event) => captureSelectedPostTextRange(post.id, event)}
+                    onClick={(event) => {
+                      if (window.getSelection()?.toString()) {
+                        event.preventDefault();
+                      }
+                    }}>
+                    {renderPostText(post.text, post.struckRanges)}
                   </a>
                   <div className="post-footer">
                     <div className="post-footer-meta">
@@ -1195,6 +1336,26 @@ function App() {
                             : post.commentsClosed
                               ? "فتح التعليقات"
                               : "إغلاق التعليقات"}
+                        </button>
+                      )}
+                      {adminEnabled && (
+                        <button
+                          className="text-button"
+                          type="button"
+                          disabled={
+                            !selectedPostTextRanges[post.id] ||
+                            updatingStrikethroughPostId === post.id
+                          }
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => handleTogglePostStrikethrough(post)}>
+                          {updatingStrikethroughPostId === post.id
+                            ? "جارٍ التغيير…"
+                            : isRangeStruck(
+                                  post.struckRanges,
+                                  selectedPostTextRanges[post.id],
+                                )
+                              ? "إلغاء الشطب"
+                              : "شطب المحدد"}
                         </button>
                       )}
                       {adminEnabled && (
