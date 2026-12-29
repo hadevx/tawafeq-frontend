@@ -128,7 +128,9 @@ textarea:focus {
   gap: 12px;
   border-bottom: 1px solid var(--line);
   padding: 14px max(20px, calc(50% - 340px));
-  background: var(--bg);
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
 .brand {
@@ -148,9 +150,15 @@ textarea:focus {
   content: '';
 }
 
-.site-header input {
+.header-search {
   min-width: 0;
   flex: 0 1 280px;
+}
+
+.site-header input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
   border-radius: 40px;
   padding: 8px 16px;
   background: var(--card);
@@ -405,11 +413,6 @@ h1 {
   color: var(--acc);
 }
 
-.detail-header-title {
-  color: var(--mute);
-  font-size: 13px;
-}
-
 .detail-main {
   max-width: 760px;
   margin-inline: auto;
@@ -471,6 +474,18 @@ h1 {
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
+  margin-inline-start: 0;
+}
+
+.detail-admin-actions {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-admin-actions .comment-delete-button {
   margin-inline-start: 0;
 }
 
@@ -887,7 +902,7 @@ h1 {
     height: 40px;
   }
 
-  .site-header input {
+  .header-search {
     flex-basis: 210px;
   }
 
@@ -955,7 +970,7 @@ h1 {
     height: 38px;
   }
 
-  .site-header input {
+  .header-search {
     flex-basis: 150px;
   }
 }

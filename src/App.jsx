@@ -157,7 +157,9 @@ function App() {
   const [submittingComments, setSubmittingComments] = useState({});
   const [removingCommentId, setRemovingCommentId] = useState("");
   const [activeCommentPostId, setActiveCommentPostId] = useState(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(
+    () => new URLSearchParams(window.location.search).get("q") || "",
+  );
   const [draft, setDraft] = useState("");
   const [name, setName] = useState("");
   const [avatarId, setAvatarId] = useState("");
@@ -307,6 +309,14 @@ function App() {
     const nextTheme = isDarkTheme ? "light" : "dark";
     localStorage.setItem("tawafeq-theme", nextTheme);
     setTheme(nextTheme);
+  }
+
+  function handleSearchSubmit(event) {
+    event.preventDefault();
+    if (routePostId) {
+      const search = query.trim();
+      window.location.assign(search ? `/?q=${encodeURIComponent(search)}` : "/");
+    }
   }
 
   async function handlePublish(event) {
@@ -515,6 +525,11 @@ function App() {
             : item,
         ),
       );
+      setDetailPost((current) =>
+        current?.id === post.id
+          ? { ...current, avatarStyle: result.style, avatarId: result.avatarId }
+          : current,
+      );
       showToast(style === "pa" ? "تم تعيين صورة pa.jpg." : "تمت استعادة الصورة الافتراضية.");
     } catch (error) {
       showToast(getErrorMessage(error), "error");
@@ -626,6 +641,11 @@ function App() {
       setAdminReports((current) => current.filter((report) => report.post.id !== postId));
       setRefreshVersion((version) => version + 1);
       showToast("تم حذف الرسالة.");
+      if (routePostId === postId) {
+        window.history.replaceState({}, "", "/");
+        setRoutePostId(null);
+        setDetailPost(null);
+      }
     } catch (error) {
       showToast(getErrorMessage(error), "error");
     } finally {
@@ -673,6 +693,11 @@ function App() {
             : post,
         ),
       );
+      setDetailPost((current) =>
+        current?.id === postId
+          ? { ...current, commentCount: Math.max((current.commentCount || 0) - 1, 0) }
+          : current,
+      );
       showToast("تم حذف التعليق.");
     } catch (error) {
       showToast(getErrorMessage(error), "error");
@@ -691,7 +716,16 @@ function App() {
           <a className="brand" href="/" aria-label="توافق فكري، الرئيسية">
             توافق فكري.
           </a>
-          <span className="detail-header-title">تفاصيل الرسالة</span>
+          <form className="header-search" role="search" onSubmit={handleSearchSubmit}>
+            <input
+              id="detail-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="ابحث في الرسائل..."
+              aria-label="ابحث في الرسائل"
+            />
+          </form>
           <button
             className="theme-toggle"
             type="button"
@@ -734,8 +768,67 @@ function App() {
                     )}
                   </b>
                   <span>{formatAge(detailPost.createdAt)}</span>
+                  {adminEnabled && (
+                    <>
+                      <button
+                        className="avatar-admin-toggle"
+                        type="button"
+                        disabled={Boolean(updatingAvatarPostId)}
+                        onClick={() => handleAvatarChange(detailPost)}>
+                        {updatingAvatarPostId === detailPost.id
+                          ? "جارٍ التغيير…"
+                          : detailPost.avatarStyle === "pa"
+                            ? "استعادة الصورة"
+                            : "تعيين pa.jpg"}
+                      </button>
+                      <button
+                        className="avatar-admin-toggle"
+                        type="button"
+                        disabled={updatingVerificationPostId === detailPost.id}
+                        onClick={() => handleToggleVerification(detailPost)}>
+                        {updatingVerificationPostId === detailPost.id
+                          ? "جارٍ التغيير…"
+                          : detailPost.isVerified
+                            ? "إلغاء التوثيق"
+                            : "توثيق"}
+                      </button>
+                    </>
+                  )}
                 </div>
                 <div className="post-actions">
+                  {adminEnabled && (
+                    <div className="detail-admin-actions" aria-label="إدارة الفكرة">
+                      <button
+                        className="text-button"
+                        type="button"
+                        disabled={updatingPinPostId === detailPost.id}
+                        onClick={() => handleTogglePin(detailPost)}>
+                        {updatingPinPostId === detailPost.id
+                          ? "جارٍ التغيير…"
+                          : detailPost.isPinned
+                            ? "إلغاء التثبيت"
+                            : "تثبيت"}
+                      </button>
+                      <button
+                        className="text-button"
+                        type="button"
+                        disabled={updatingCommentsPostId === detailPost.id}
+                        onClick={() => handleToggleComments(detailPost)}>
+                        {updatingCommentsPostId === detailPost.id
+                          ? "جارٍ التغيير…"
+                          : detailPost.commentsClosed
+                            ? "فتح التعليقات"
+                            : "إغلاق التعليقات"}
+                      </button>
+                      <button
+                        className="text-button comment-delete-button"
+                        type="button"
+                        disabled={removingPostId === detailPost.id}
+                        onClick={() => handleRemove(detailPost.id)}>
+                        {removingPostId === detailPost.id ? "جارٍ الحذف…" : "حذف الفكرة"}
+                      </button>
+                    </div>
+                  )}
                   <div className="post-reactions" aria-label="التفاعل مع الرسالة">
                     <button
                       className="reaction-button"
@@ -781,6 +874,16 @@ function App() {
                       )}
                       <b>{comment.name || "مجهول"}</b>
                       <span>{formatAge(comment.createdAt)}</span>
+                      {adminEnabled && (
+                        <button
+                          className="text-button comment-delete-button"
+                          type="button"
+                          aria-label="حذف التعليق"
+                          disabled={removingCommentId === comment.id}
+                          onClick={() => handleRemoveComment(detailPost.id, comment.id)}>
+                          {removingCommentId === comment.id ? "جارٍ الحذف…" : "حذف"}
+                        </button>
+                      )}
                     </div>
                   </article>
                 ))}
@@ -807,6 +910,33 @@ function App() {
               </section>
             </article>
           )}
+          <details className="admin-tools detail-admin-tools">
+            <summary>إدارة المحتوى</summary>
+            <p className="muted">
+              للمشرفين فقط. أدخل مفتاح الإدارة الذي أُعدّ على الخادم؛ لا تحفظه الصفحة.
+            </p>
+            <form className="admin-form" onSubmit={handleAdminLogin}>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={adminKey}
+                onChange={(event) => setAdminKey(event.target.value)}
+                placeholder="مفتاح الإدارة"
+                aria-label="مفتاح الإدارة"
+              />
+              <button
+                className="button button-primary"
+                type="submit"
+                disabled={isLoadingAdmin}>
+                {isLoadingAdmin
+                  ? "جارٍ التحقق…"
+                  : adminEnabled
+                    ? "تحديث صلاحيات المشرف"
+                    : "دخول المشرف"}
+              </button>
+            </form>
+            {adminEnabled && <p className="muted">وضع الإشراف مفعّل لهذه الجلسة.</p>}
+          </details>
         </main>
 
         <dialog
@@ -876,14 +1006,16 @@ function App() {
         <a className="brand" href="/" aria-label="توافق فكري، الرئيسية">
           توافق فكري.
         </a>
-        <input
-          id="search"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="ابحث في الرسائل..."
-          aria-label="ابحث في الرسائل"
-        />
+        <form className="header-search" role="search" onSubmit={handleSearchSubmit}>
+          <input
+            id="search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="ابحث في الرسائل..."
+            aria-label="ابحث في الرسائل"
+          />
+        </form>
         <button
           className="theme-toggle"
           type="button"
