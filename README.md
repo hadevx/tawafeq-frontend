@@ -23,5 +23,6 @@ Readers can also open a post's comments, add a comment with an optional
 nickname, and load older comments. Comments are public and anonymous.
 
 The optional moderation panel asks for the backend's admin key at runtime and
-holds it only in page memory. Do not put an admin key in a `VITE_` environment
-variable or ship it in the frontend bundle.
+holds it only in page memory. Moderators can remove posts and comments. Do not
+put an admin key in a `VITE_` environment variable or ship it in the frontend
+bundle.

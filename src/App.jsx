@@ -22,6 +22,7 @@ const apiErrors = {
   admin_not_configured: "إدارة المحتوى غير مهيأة على الخادم.",
   unauthorized: "مفتاح الإدارة غير صحيح.",
   post_not_found: "الرسالة غير موجودة أو سبق حذفها.",
+  comment_not_found: "التعليق غير موجود أو سبق حذفه.",
 };
 
 async function apiRequest(path, options = {}) {
@@ -89,6 +90,7 @@ function formatAge(timestamp) {
 
 function App() {
   const dialogRef = useRef(null);
+  const commentDialogRef = useRef(null);
   const [theme, setTheme] = useState(() => {
     const savedTheme = localStorage.getItem("tawafeq-theme");
     return savedTheme === "light" || savedTheme === "dark" ? savedTheme : null;
@@ -103,6 +105,8 @@ function App() {
   const [commentNames, setCommentNames] = useState({});
   const [loadingComments, setLoadingComments] = useState({});
   const [submittingComments, setSubmittingComments] = useState({});
+  const [removingCommentId, setRemovingCommentId] = useState("");
+  const [activeCommentPostId, setActiveCommentPostId] = useState(null);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
   const [name, setName] = useState("");
@@ -298,6 +302,11 @@ function App() {
     }
   }
 
+  function openCommentDialog(postId) {
+    setActiveCommentPostId(postId);
+    commentDialogRef.current?.showModal();
+  }
+
   async function handleCommentSubmit(event, postId) {
     event.preventDefault();
     const text = (commentDrafts[postId] || "").trim();
@@ -352,6 +361,7 @@ function App() {
       );
       setCommentDrafts((current) => ({ ...current, [postId]: "" }));
       showToast("تمت إضافة تعليقك.");
+      commentDialogRef.current?.close();
     } catch (error) {
       showToast(getErrorMessage(error), "error");
     } finally {
@@ -400,6 +410,54 @@ function App() {
       showToast(getErrorMessage(error), "error");
     } finally {
       setRemovingPostId("");
+    }
+  }
+
+  async function handleRemoveComment(postId, commentId) {
+    if (!window.confirm("متأكد إنك تبي تحذف التعليق؟")) {
+      return;
+    }
+
+    setRemovingCommentId(commentId);
+    try {
+      await apiRequest(`/admin/comments/${commentId}`, {
+        method: "DELETE",
+        headers: { "x-admin-key": adminKey },
+      });
+      setCommentsByPost((current) => {
+        const previous = current[postId];
+        if (!previous) return current;
+
+        const commentIndex = previous.items.findIndex((comment) => comment.id === commentId);
+        const total = Math.max(previous.total - 1, 0);
+        const loadedCount = Math.max(
+          previous.loadedCount -
+            (commentIndex >= 0 && commentIndex < previous.loadedCount ? 1 : 0),
+          0,
+        );
+        return {
+          ...current,
+          [postId]: {
+            ...previous,
+            items: previous.items.filter((comment) => comment.id !== commentId),
+            total,
+            loadedCount,
+            hasMore: total > loadedCount,
+          },
+        };
+      });
+      setPosts((current) =>
+        current.map((post) =>
+          post.id === postId
+            ? { ...post, commentCount: Math.max((post.commentCount || 0) - 1, 0) }
+            : post,
+        ),
+      );
+      showToast("تم حذف التعليق.");
+    } catch (error) {
+      showToast(getErrorMessage(error), "error");
+    } finally {
+      setRemovingCommentId("");
     }
   }
 
@@ -541,6 +599,16 @@ function App() {
                           <div className="comment-meta">
                             <b>{comment.name || "شخص مجهول"}</b>
                             <span>{formatAge(comment.createdAt)}</span>
+                            {adminEnabled && (
+                              <button
+                                className="text-button comment-delete-button"
+                                type="button"
+                                aria-label="حذف التعليق"
+                                disabled={removingCommentId === comment.id}
+                                onClick={() => handleRemoveComment(post.id, comment.id)}>
+                                {removingCommentId === comment.id ? "جارٍ الحذف…" : "حذف"}
+                              </button>
+                            )}
                           </div>
                         </article>
                       ))}
@@ -560,46 +628,12 @@ function App() {
                           {loadingComments[post.id] ? "جارٍ التحميل…" : "تحميل تعليقات أقدم"}
                         </button>
                       )}
-                      <form
-                        className="comment-form"
-                        onSubmit={(event) => handleCommentSubmit(event, post.id)}>
-                        <textarea
-                          value={commentDrafts[post.id] || ""}
-                          onChange={(event) =>
-                            setCommentDrafts((current) => ({
-                              ...current,
-                              [post.id]: event.target.value,
-                            }))
-                          }
-                          maxLength={500}
-                          placeholder="اكتب تعليقك..."
-                          aria-label="تعليقك"
-                          required
-                        />
-                        <div className="comment-form-footer">
-                          <input
-                            value={commentNames[post.id] || ""}
-                            onChange={(event) =>
-                              setCommentNames((current) => ({
-                                ...current,
-                                [post.id]: event.target.value,
-                              }))
-                            }
-                            maxLength={30}
-                            placeholder="اسم مستعار (اختياري)"
-                            aria-label="اسم مستعار للتعليق (اختياري)"
-                          />
-                          <button
-                            className="button button-primary"
-                            type="submit"
-                            disabled={
-                              submittingComments[post.id] ||
-                              (loadingComments[post.id] && !commentsByPost[post.id])
-                            }>
-                            {submittingComments[post.id] ? "جارٍ الإرسال…" : "أضف تعليقًا"}
-                          </button>
-                        </div>
-                      </form>
+                      <button
+                        className="button button-primary comment-compose-trigger"
+                        type="button"
+                        onClick={() => openCommentDialog(post.id)}>
+                        اكتب تعليقًا
+                      </button>
                     </section>
                   )}
                 </article>
@@ -687,7 +721,65 @@ function App() {
         {isComposerOpen && toastElement}
       </dialog>
 
-      {!isComposerOpen && toastElement}
+      <dialog
+        ref={commentDialogRef}
+        className="composer-dialog comment-dialog"
+        aria-labelledby="comment-dialog-title"
+        onClose={() => setActiveCommentPostId(null)}
+        onClick={(event) => {
+          if (event.target === commentDialogRef.current) {
+            commentDialogRef.current.close();
+          }
+        }}>
+        {activeCommentPostId && toastElement}
+        <h2 id="comment-dialog-title">اكتب تعليقك</h2>
+        <form
+          className="comment-form"
+          onSubmit={(event) => handleCommentSubmit(event, activeCommentPostId)}>
+          <textarea
+            value={activeCommentPostId ? commentDrafts[activeCommentPostId] || "" : ""}
+            onChange={(event) =>
+              setCommentDrafts((current) => ({
+                ...current,
+                [activeCommentPostId]: event.target.value,
+              }))
+            }
+            maxLength={500}
+            placeholder="اكتب تعليقك..."
+            aria-label="تعليقك"
+            autoFocus
+            required
+          />
+          <input
+            value={activeCommentPostId ? commentNames[activeCommentPostId] || "" : ""}
+            onChange={(event) =>
+              setCommentNames((current) => ({
+                ...current,
+                [activeCommentPostId]: event.target.value,
+              }))
+            }
+            maxLength={30}
+            placeholder="اسم مستعار (اختياري)"
+            aria-label="اسم مستعار للتعليق (اختياري)"
+          />
+          <button
+            className="button button-primary button-wide"
+            type="submit"
+            disabled={!activeCommentPostId || submittingComments[activeCommentPostId]}>
+            {activeCommentPostId && submittingComments[activeCommentPostId]
+              ? "جارٍ الإرسال…"
+              : "أضف تعليقًا"}
+          </button>
+        </form>
+        <button
+          className="text-button close-button"
+          type="button"
+          onClick={() => commentDialogRef.current?.close()}>
+          إغلاق
+        </button>
+      </dialog>
+
+      {!isComposerOpen && !activeCommentPostId && toastElement}
     </>
   );
 }

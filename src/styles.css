@@ -300,7 +300,6 @@ h1 {
   justify-content: flex-start;
   gap: 8px;
   direction: ltr;
-  margin-top: 14px;
 }
 
 .reaction-button {
@@ -385,6 +384,11 @@ h1 {
   font-weight: 500;
 }
 
+.comment-delete-button {
+  margin-inline-start: auto;
+  color: #b42318;
+}
+
 .load-comments {
   margin: 0 0 10px;
   color: var(--acc);
@@ -395,21 +399,30 @@ h1 {
   resize: vertical;
 }
 
-.comment-form-footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.comment-form {
+  display: grid;
+  gap: 10px;
+}
+
+.comment-form input {
+  margin: 0;
+}
+
+.comment-compose-trigger {
+  width: 100%;
   margin-top: 8px;
 }
 
-.comment-form-footer input {
-  min-width: 0;
-  padding: 9px 12px;
-  font-size: 13px;
+.comment-dialog .comment-form {
+  margin-top: 16px;
 }
 
-.comment-form-footer button {
-  flex: none;
+.comment-dialog .comment-form textarea {
+  min-height: 120px;
+}
+
+.comment-dialog .comment-form input {
+  margin: 0;
 }
 
 .avatar {
@@ -586,10 +599,6 @@ h1 {
     flex-direction: column;
   }
 
-  .comment-form-footer {
-    align-items: stretch;
-    flex-direction: column;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
