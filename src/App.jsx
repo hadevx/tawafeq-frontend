@@ -762,7 +762,9 @@ function App() {
                 )}
                 <div className="post-author">
                   <b>
-                    {detailPost.name || "مجهول"}
+                    {detailPost.name || (
+                      <>مجهول <span className="anonymous-number">#{detailPost.anonymousNumber}</span></>
+                    )}
                     {detailPost.isVerified && (
                       <FaCheckCircle className="verification-icon" aria-label="موثق" />
                     )}
@@ -872,7 +874,11 @@ function App() {
                       ) : (
                         <img className="avatar comment-avatar" src={anonymousAvatar} alt="" />
                       )}
-                      <b>{comment.name || "مجهول"}</b>
+                      <b>
+                        {comment.name || (
+                          <>مجهول <span className="anonymous-number">#{comment.anonymousNumber}</span></>
+                        )}
+                      </b>
                       <span>{formatAge(comment.createdAt)}</span>
                       {adminEnabled && (
                         <button
@@ -1100,7 +1106,9 @@ function App() {
                     )}
                     <div className="post-author">
                       <b>
-                        {post.name || "مجهول"}
+                        {post.name || (
+                          <>مجهول <span className="anonymous-number">#{post.anonymousNumber}</span></>
+                        )}
                         {post.isVerified && (
                           <FaCheckCircle className="verification-icon" aria-label="موثق" />
                         )}

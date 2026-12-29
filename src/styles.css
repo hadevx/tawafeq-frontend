@@ -467,6 +467,15 @@ h1 {
   font-weight: 500;
 }
 
+.anonymous-number {
+  display: inline-block;
+  margin-inline-start: 4px;
+  color: var(--mute);
+  direction: ltr;
+  font-size: 0.9em;
+  unicode-bidi: isolate;
+}
+
 .post-actions {
   display: flex;
   flex: 1 1 100%;
