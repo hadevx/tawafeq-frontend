@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { LottieLight } from "lottie-react";
 import {
   FaCheckCircle,
   FaMoon,
@@ -9,7 +10,23 @@ import {
   FaTwitter,
 } from "react-icons/fa";
 import anonymousAvatar from "./x.jpeg";
+import loaderAnimation from "./loader.json";
 import paAvatar from "../pa.jpg";
+
+function LoadingIndicator({ message }) {
+  return (
+    <div className="feed-message muted loading-indicator" role="status" aria-live="polite">
+      <LottieLight
+        src={loaderAnimation}
+        autoplay
+        loop
+        className="loading-animation"
+        aria-hidden="true"
+      />
+      <span>{message}</span>
+    </div>
+  );
+}
 
 const avatarOptions = Object.entries(
   import.meta.glob("./avatar/*.webp", { eager: true, import: "default" }),
@@ -737,7 +754,7 @@ function App() {
         </header>
 
         <main className="detail-main">
-          {detailLoading && <p className="feed-message muted">لحظة…</p>}
+          {detailLoading && <LoadingIndicator message="لحظة…" />}
           {!detailLoading && !detailPost && (
             <p className="feed-message muted">الرسالة غير موجودة أو تم حذفها.</p>
           )}
@@ -1050,13 +1067,12 @@ function App() {
           <div className="composer-copy">
             <span className="composer-label">مساحة مجهولة، صوتك مسموع</span>
             <h2 id="composer-title">شنو ودك تقولنا اليوم</h2>
-            <p className="muted">مساحة تنتظر كلماتك...</p>
           </div>
           <button
             className="button button-primary composer-cta"
             type="button"
             onClick={openComposer}>
-            ← اكتب اللي بخاطرك
+            ← اهبد اللي براسك
           </button>
         </section>
 
@@ -1070,7 +1086,7 @@ function App() {
             </div>
           </div>
 
-          {isLoading && <p className="feed-message muted">لحظة…</p>}
+          {isLoading && <LoadingIndicator message="لحظة…" />}
           {!isLoading && !loadError && posts.length === 0 && (
             <p className="feed-message muted">
               {query.trim() ? "ما لقينا رسالة بهالكلام." : "لسه ما أحد كتب. ابدأ أنت."}
