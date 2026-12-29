@@ -1,14 +1,54 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  FaCheckCircle,
   FaMoon,
-  FaPlus,
   FaSun,
+  FaThumbtack,
   FaThumbsDown,
   FaThumbsUp,
   FaTwitter,
 } from "react-icons/fa";
 import anonymousAvatar from "./x.jpeg";
 import paAvatar from "../pa.jpg";
+
+const avatarOptions = Object.entries(
+  import.meta.glob("./avatar/*.webp", { eager: true, import: "default" }),
+)
+  .map(([path, src]) => ({
+    id: path.replace("./avatar/", "").replace(".webp", ""),
+    src,
+  }))
+  .sort((first, second) => Number(first.id) - Number(second.id));
+const avatarImages = Object.fromEntries(avatarOptions.map(({ id, src }) => [id, src]));
+
+function AvatarPicker({ selectedId, onSelect }) {
+  return (
+    <fieldset className="avatar-picker">
+      <legend>اختر صورة رمزية (اختياري)</legend>
+      <div className="avatar-options">
+        <button
+          className={`avatar-option${selectedId === "" ? " selected" : ""}`}
+          type="button"
+          aria-label="الصورة الافتراضية"
+          aria-pressed={selectedId === ""}
+          onClick={() => onSelect("")}>
+          <img src={anonymousAvatar} alt="" />
+        </button>
+        {avatarOptions.map(({ id, src }) => (
+          <button
+            className={`avatar-option${selectedId === id ? " selected" : ""}`}
+            key={id}
+            type="button"
+            aria-label={`الصورة الرمزية ${id}`}
+            aria-pressed={selectedId === id}
+            onClick={() => onSelect(id)}>
+            <img src={src} alt="" />
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 // const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const API_BASE_URL = "https://tawafeq-backend.vercel.app/api";
@@ -32,6 +72,9 @@ const apiErrors = {
   post_not_found: "الرسالة غير موجودة أو سبق حذفها.",
   comment_not_found: "التعليق غير موجود أو سبق حذفه.",
   invalid_avatar_style: "اختيار الصورة غير صالح.",
+  invalid_avatar_id: "اختيار الصورة غير صالح.",
+  invalid_pin_state: "تعذر تغيير حالة التثبيت.",
+  invalid_verification_state: "تعذر تغيير حالة التوثيق.",
 };
 
 async function apiRequest(path, options = {}) {
@@ -106,7 +149,6 @@ function App() {
   });
   const [posts, setPosts] = useState([]);
   const [commentsByPost, setCommentsByPost] = useState({});
-  const [expandedComments, setExpandedComments] = useState(() => new Set());
   const [commentDrafts, setCommentDrafts] = useState({});
   const [commentNames, setCommentNames] = useState({});
   const [loadingComments, setLoadingComments] = useState({});
@@ -116,6 +158,8 @@ function App() {
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
   const [name, setName] = useState("");
+  const [avatarId, setAvatarId] = useState("");
+  const [commentAvatarIds, setCommentAvatarIds] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [isPublishing, setIsPublishing] = useState(false);
@@ -126,9 +170,16 @@ function App() {
   const [isLoadingAdmin, setIsLoadingAdmin] = useState(false);
   const [removingPostId, setRemovingPostId] = useState("");
   const [updatingAvatarPostId, setUpdatingAvatarPostId] = useState("");
+  const [updatingPinPostId, setUpdatingPinPostId] = useState("");
+  const [updatingVerificationPostId, setUpdatingVerificationPostId] = useState("");
   const [toast, setToast] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const [isAtPageBottom, setIsAtPageBottom] = useState(false);
+  const [routePostId, setRoutePostId] = useState(() => {
+    const match = window.location.pathname.match(/^\/posts\/([^/]+)\/?$/);
+    return match ? decodeURIComponent(match[1]) : null;
+  });
+  const [detailPost, setDetailPost] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(Boolean(routePostId));
   const isDarkTheme = theme === "dark";
 
   function showToast(message, type = "success") {
@@ -144,6 +195,61 @@ function App() {
   }, [theme]);
 
   useEffect(() => {
+    const updateRoute = () => {
+      const match = window.location.pathname.match(/^\/posts\/([^/]+)\/?$/);
+      setRoutePostId(match ? decodeURIComponent(match[1]) : null);
+    };
+    window.addEventListener("popstate", updateRoute);
+    return () => window.removeEventListener("popstate", updateRoute);
+  }, []);
+
+  useEffect(() => {
+    if (!routePostId) {
+      setDetailPost(null);
+      setDetailLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setDetailLoading(true);
+    setDetailPost(null);
+
+    Promise.all([
+      apiRequest(`/posts/${encodeURIComponent(routePostId)}`, { signal: controller.signal }),
+      apiRequest(
+        `/posts/${encodeURIComponent(routePostId)}/comments?limit=100&offset=0`,
+        { signal: controller.signal },
+      ),
+    ])
+      .then(([postResult, commentsResult]) => {
+        setDetailPost(postResult.post);
+        setCommentsByPost((current) => ({
+          ...current,
+          [routePostId]: {
+            items: commentsResult.comments,
+            total: commentsResult.total,
+            hasMore: commentsResult.hasMore,
+            loadedCount: commentsResult.comments.length,
+            loaded: true,
+          },
+        }));
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") {
+          showToast(getErrorMessage(error), "error");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setDetailLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [routePostId]);
+
+  useEffect(() => {
+    if (routePostId) return undefined;
     const controller = new AbortController();
     const search = query.trim();
     const searchParam = search ? `?q=${encodeURIComponent(search)}` : "";
@@ -167,37 +273,13 @@ function App() {
       });
 
     return () => controller.abort();
-  }, [query, refreshVersion]);
+  }, [query, refreshVersion, routePostId]);
 
   useEffect(() => {
     if (!toast) return undefined;
     const timer = window.setTimeout(() => setToast(null), 3500);
     return () => window.clearTimeout(timer);
   }, [toast]);
-
-  useEffect(() => {
-    const updateBottomVisibility = () => {
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-      setIsAtPageBottom(
-        maxScroll > 0 && window.scrollY > 0 && window.scrollY >= maxScroll - 24,
-      );
-    };
-
-    window.addEventListener("scroll", updateBottomVisibility, { passive: true });
-    window.addEventListener("resize", updateBottomVisibility);
-    const resizeObserver =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(updateBottomVisibility);
-    resizeObserver?.observe(document.body);
-    updateBottomVisibility();
-
-    return () => {
-      window.removeEventListener("scroll", updateBottomVisibility);
-      window.removeEventListener("resize", updateBottomVisibility);
-      resizeObserver?.disconnect();
-    };
-  }, []);
 
   const adminReportCounts = useMemo(
     () => new Map(adminReports.map((report) => [report.post.id, report.count])),
@@ -246,10 +328,11 @@ function App() {
     try {
       await apiRequest("/posts", {
         method: "POST",
-        body: JSON.stringify({ text, name: nickname }),
+        body: JSON.stringify({ text, name: nickname, avatarId }),
       });
       setDraft("");
       setName("");
+      setAvatarId("");
       dialogRef.current?.close();
       showToast("انتشرت رسالتك ✓");
       setRefreshVersion((version) => version + 1);
@@ -273,6 +356,9 @@ function App() {
           post.id === postId ? { ...post, [field]: (post[field] || 0) + 1 } : post,
         ),
       );
+      setDetailPost((current) =>
+        current?.id === postId ? { ...current, [field]: (current[field] || 0) + 1 } : current,
+      );
     } catch (error) {
       showToast(getErrorMessage(error), "error");
     }
@@ -293,8 +379,8 @@ function App() {
           [postId]: {
             items: [...new Map(items.map((comment) => [comment.id, comment])).values()].sort(
               (first, second) =>
-                new Date(first.createdAt).getTime() -
-                new Date(second.createdAt).getTime(),
+                new Date(second.createdAt).getTime() -
+                new Date(first.createdAt).getTime(),
             ),
             total: result.total,
             hasMore: result.hasMore,
@@ -307,22 +393,6 @@ function App() {
       showToast(getErrorMessage(error), "error");
     } finally {
       setLoadingComments((current) => ({ ...current, [postId]: false }));
-    }
-  }
-
-  function toggleComments(postId) {
-    if (expandedComments.has(postId)) {
-      setExpandedComments((current) => {
-        const next = new Set(current);
-        next.delete(postId);
-        return next;
-      });
-      return;
-    }
-
-    setExpandedComments((current) => new Set(current).add(postId));
-    if (!commentsByPost[postId]?.loaded) {
-      loadComments(postId);
     }
   }
 
@@ -353,7 +423,11 @@ function App() {
     try {
       const result = await apiRequest(`/posts/${postId}/comments`, {
         method: "POST",
-        body: JSON.stringify({ text, name: nickname }),
+        body: JSON.stringify({
+          text,
+          name: nickname,
+          avatarId: commentAvatarIds[postId] || "",
+        }),
       });
       setCommentsByPost((current) => {
         const previous = current[postId] || {
@@ -369,8 +443,8 @@ function App() {
             ...previous,
             items: [...previous.items, result.comment].sort(
               (first, second) =>
-                new Date(first.createdAt).getTime() -
-                new Date(second.createdAt).getTime(),
+                new Date(second.createdAt).getTime() -
+                new Date(first.createdAt).getTime(),
             ),
             total: previous.total + 1,
           },
@@ -383,7 +457,13 @@ function App() {
             : post,
         ),
       );
+      setDetailPost((current) =>
+        current?.id === postId
+          ? { ...current, commentCount: (current.commentCount || 0) + 1 }
+          : current,
+      );
       setCommentDrafts((current) => ({ ...current, [postId]: "" }));
+      setCommentAvatarIds((current) => ({ ...current, [postId]: "" }));
       showToast("تمت إضافة تعليقك.");
       commentDialogRef.current?.close();
     } catch (error) {
@@ -427,7 +507,9 @@ function App() {
       });
       setPosts((current) =>
         current.map((item) =>
-          item.id === post.id ? { ...item, avatarStyle: result.style } : item,
+          item.id === post.id
+            ? { ...item, avatarStyle: result.style, avatarId: result.avatarId }
+            : item,
         ),
       );
       showToast(style === "pa" ? "تم تعيين صورة pa.jpg." : "تمت استعادة الصورة الافتراضية.");
@@ -435,6 +517,64 @@ function App() {
       showToast(getErrorMessage(error), "error");
     } finally {
       setUpdatingAvatarPostId("");
+    }
+  }
+
+  async function handleTogglePin(post) {
+    const isPinned = !post.isPinned;
+    setUpdatingPinPostId(post.id);
+    try {
+      const result = await apiRequest(`/admin/posts/${post.id}/pin`, {
+        method: "PUT",
+        headers: { "x-admin-key": adminKey },
+        body: JSON.stringify({ isPinned }),
+      });
+      setPosts((current) =>
+        current
+          .map((item) =>
+            item.id === post.id ? { ...item, isPinned: result.isPinned } : item,
+          )
+          .sort(
+            (first, second) =>
+              Number(second.isPinned) - Number(first.isPinned) ||
+              new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime(),
+          ),
+      );
+      setDetailPost((current) =>
+        current?.id === post.id ? { ...current, isPinned: result.isPinned } : current,
+      );
+      showToast(result.isPinned ? "تم تثبيت الفكرة." : "تم إلغاء تثبيت الفكرة.");
+    } catch (error) {
+      showToast(getErrorMessage(error), "error");
+    } finally {
+      setUpdatingPinPostId("");
+    }
+  }
+
+  async function handleToggleVerification(post) {
+    const isVerified = !post.isVerified;
+    setUpdatingVerificationPostId(post.id);
+    try {
+      const result = await apiRequest(`/admin/posts/${post.id}/verification`, {
+        method: "PUT",
+        headers: { "x-admin-key": adminKey },
+        body: JSON.stringify({ isVerified }),
+      });
+      setPosts((current) =>
+        current.map((item) =>
+          item.id === post.id ? { ...item, isVerified: result.isVerified } : item,
+        ),
+      );
+      setDetailPost((current) =>
+        current?.id === post.id
+          ? { ...current, isVerified: result.isVerified }
+          : current,
+      );
+      showToast(result.isVerified ? "تم توثيق صاحب الفكرة." : "تم إلغاء التوثيق.");
+    } catch (error) {
+      showToast(getErrorMessage(error), "error");
+    } finally {
+      setUpdatingVerificationPostId("");
     }
   }
 
@@ -505,6 +645,190 @@ function App() {
     } finally {
       setRemovingCommentId("");
     }
+  }
+
+  if (routePostId) {
+    const detailComments = commentsByPost[routePostId];
+    const detailInitial = detailPost?.name ? Array.from(detailPost.name)[0] : "؟";
+
+    return (
+      <>
+        <header className="site-header">
+          <a className="brand" href="/" aria-label="توافق فكري، الرئيسية">
+            توافق فكري.
+          </a>
+          <span className="detail-header-title">تفاصيل الرسالة</span>
+          <button
+            className="theme-toggle"
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDarkTheme ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"}
+            title={isDarkTheme ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"}>
+            {isDarkTheme ? <FaSun aria-hidden="true" /> : <FaMoon aria-hidden="true" />}
+          </button>
+        </header>
+
+        <main className="detail-main">
+          {detailLoading && <p className="feed-message muted">لحظة…</p>}
+          {!detailLoading && !detailPost && (
+            <p className="feed-message muted">الرسالة غير موجودة أو تم حذفها.</p>
+          )}
+          {detailPost && (
+            <article className="post-card detail-post-card">
+              {detailPost.isPinned && (
+                <div className="pinned-indicator" aria-label="فكرة مثبتة">
+                  <FaThumbtack aria-hidden="true" />
+                  <span>مثبتة</span>
+                </div>
+              )}
+              <p className="post-text">{detailPost.text}</p>
+              <div className="post-meta">
+                {avatarImages[detailPost.avatarId] ? (
+                  <img className="avatar" src={avatarImages[detailPost.avatarId]} alt="" />
+                ) : detailPost.avatarStyle === "pa" ? (
+                  <img className="avatar" src={paAvatar} alt="" />
+                ) : detailPost.name ? (
+                  <i className="avatar" aria-hidden="true">{detailInitial}</i>
+                ) : (
+                  <img className="avatar" src={anonymousAvatar} alt="" />
+                )}
+                <div className="post-author">
+                  <b>
+                    {detailPost.name || "مجهول"}
+                    {detailPost.isVerified && (
+                      <FaCheckCircle className="verification-icon" aria-label="موثق" />
+                    )}
+                  </b>
+                  <span>{formatAge(detailPost.createdAt)}</span>
+                </div>
+                <div className="post-actions">
+                  <div className="post-reactions" aria-label="التفاعل مع الرسالة">
+                    <button
+                      className="reaction-button"
+                      type="button"
+                      aria-label={`إعجاب، ${detailPost.likes || 0}`}
+                      onClick={() => handleReaction(detailPost.id, "like")}>
+                      <FaThumbsUp aria-hidden="true" />
+                      <span>{detailPost.likes || 0}</span>
+                    </button>
+                    <button
+                      className="reaction-button"
+                      type="button"
+                      aria-label={`عدم إعجاب، ${detailPost.dislikes || 0}`}
+                      onClick={() => handleReaction(detailPost.id, "dislike")}>
+                      <FaThumbsDown aria-hidden="true" />
+                      <span>{detailPost.dislikes || 0}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <section className="comments-panel" aria-label="تعليقات الرسالة">
+                <h3>التعليقات ({detailPost.commentCount || 0})</h3>
+                {detailComments?.items.map((comment) => (
+                  <article className="comment" key={comment.id}>
+                    <p>{comment.text}</p>
+                    <div className="comment-meta">
+                      {avatarImages[comment.avatarId] ? (
+                        <img
+                          className="avatar comment-avatar"
+                          src={avatarImages[comment.avatarId]}
+                          alt=""
+                        />
+                      ) : comment.name ? (
+                        <i className="avatar comment-avatar" aria-hidden="true">
+                          {Array.from(comment.name)[0]}
+                        </i>
+                      ) : (
+                        <img className="avatar comment-avatar" src={anonymousAvatar} alt="" />
+                      )}
+                      <b>{comment.name || "مجهول"}</b>
+                      <span>{formatAge(comment.createdAt)}</span>
+                    </div>
+                  </article>
+                ))}
+                {detailComments &&
+                  detailComments.items.length === 0 &&
+                  <p className="muted">ما فيه تعليقات. كن أول من يكتب.</p>}
+                {detailComments?.hasMore && (
+                  <button
+                    className="text-button load-comments"
+                    type="button"
+                    disabled={loadingComments[routePostId]}
+                    onClick={() => loadComments(routePostId, detailComments.loadedCount)}>
+                    {loadingComments[routePostId] ? "جارٍ التحميل…" : "تحميل تعليقات أقدم"}
+                  </button>
+                )}
+                <button
+                  className="button button-primary comment-compose-trigger"
+                  type="button"
+                  onClick={() => openCommentDialog(detailPost.id)}>
+                  اكتب تعليقًا
+                </button>
+              </section>
+            </article>
+          )}
+        </main>
+
+        <dialog
+          ref={commentDialogRef}
+          className="composer-dialog comment-dialog"
+          aria-labelledby="comment-dialog-title"
+          onClose={() => setActiveCommentPostId(null)}
+          onClick={(event) => {
+            if (event.target === commentDialogRef.current) commentDialogRef.current.close();
+          }}>
+          {activeCommentPostId && toastElement}
+          <h2 id="comment-dialog-title">اكتب تعليقك</h2>
+          <form
+            className="comment-form"
+            onSubmit={(event) => handleCommentSubmit(event, activeCommentPostId)}>
+            <textarea
+              value={activeCommentPostId ? commentDrafts[activeCommentPostId] || "" : ""}
+              onChange={(event) =>
+                setCommentDrafts((current) => ({
+                  ...current,
+                  [activeCommentPostId]: event.target.value,
+                }))
+              }
+              maxLength={500}
+              placeholder="اكتب تعليقك..."
+              aria-label="تعليقك"
+              autoFocus
+              required
+            />
+            <input
+              value={activeCommentPostId ? commentNames[activeCommentPostId] || "" : ""}
+              onChange={(event) =>
+                setCommentNames((current) => ({
+                  ...current,
+                  [activeCommentPostId]: event.target.value,
+                }))
+              }
+              maxLength={30}
+              placeholder="اسم مستعار (اختياري)"
+              aria-label="اسم مستعار للتعليق (اختياري)"
+            />
+            <button
+              className="button button-primary button-wide"
+              type="submit"
+              disabled={!activeCommentPostId || submittingComments[activeCommentPostId]}>
+              {activeCommentPostId && submittingComments[activeCommentPostId]
+                ? "جارٍ الإرسال…"
+                : "أضف تعليقًا"}
+            </button>
+          </form>
+          <button
+            className="text-button close-button"
+            type="button"
+            onClick={() => commentDialogRef.current?.close()}>
+            إغلاق
+          </button>
+        </dialog>
+
+        {!activeCommentPostId && toastElement}
+      </>
+    );
   }
 
   return (
@@ -579,9 +903,22 @@ function App() {
 
               return (
                 <article className="post-card" key={post.id}>
-                  <p className="post-text">{post.text}</p>
+                  {post.isPinned && (
+                    <div className="pinned-indicator" aria-label="فكرة مثبتة">
+                      <FaThumbtack aria-hidden="true" />
+                      <span>مثبتة</span>
+                    </div>
+                  )}
+                  <a
+                    className="post-text post-thought-link"
+                    href={`/posts/${post.id}`}
+                    aria-label="فتح الرسالة والتعليقات">
+                    {post.text}
+                  </a>
                   <div className="post-meta">
-                    {post.avatarStyle === "pa" ? (
+                    {avatarImages[post.avatarId] ? (
+                      <img className="avatar" src={avatarImages[post.avatarId]} alt="" />
+                    ) : post.avatarStyle === "pa" ? (
                       <img className="avatar" src={paAvatar} alt="" />
                     ) : post.name ? (
                       <i className="avatar" aria-hidden="true">
@@ -591,7 +928,12 @@ function App() {
                       <img className="avatar" src={anonymousAvatar} alt="" />
                     )}
                     <div className="post-author">
-                      <b>{post.name || "شخص مجهول"}</b>
+                      <b>
+                        {post.name || "مجهول"}
+                        {post.isVerified && (
+                          <FaCheckCircle className="verification-icon" aria-label="موثق" />
+                        )}
+                      </b>
                       <span>{formatAge(post.createdAt)}</span>
                       {adminEnabled && (
                         <button
@@ -606,11 +948,37 @@ function App() {
                               : "تعيين pa.jpg"}
                         </button>
                       )}
+                      {adminEnabled && (
+                        <button
+                          className="avatar-admin-toggle"
+                          type="button"
+                          disabled={updatingVerificationPostId === post.id}
+                          onClick={() => handleToggleVerification(post)}>
+                          {updatingVerificationPostId === post.id
+                            ? "جارٍ التغيير…"
+                            : post.isVerified
+                              ? "إلغاء التوثيق"
+                              : "توثيق"}
+                        </button>
+                      )}
                     </div>
                     {adminEnabled && reportCount > 0 && (
                       <small className="report-count">عليها {reportCount} بلاغ</small>
                     )}
                     <div className="post-actions">
+                      {adminEnabled && (
+                        <button
+                          className="text-button"
+                          type="button"
+                          disabled={updatingPinPostId === post.id}
+                          onClick={() => handleTogglePin(post)}>
+                          {updatingPinPostId === post.id
+                            ? "جارٍ التغيير…"
+                            : post.isPinned
+                              ? "إلغاء التثبيت"
+                              : "تثبيت"}
+                        </button>
+                      )}
                       {adminEnabled && (
                         <button
                           className="text-button"
@@ -638,73 +1006,15 @@ function App() {
                           <span>{post.dislikes || 0}</span>
                         </button>
                       </div>
-                      <button
+                      <a
                         className="comments-toggle"
-                        type="button"
-                        disabled={loadingComments[post.id] && !commentsByPost[post.id]}
-                        aria-expanded={expandedComments.has(post.id)}
-                        onClick={() => toggleComments(post.id)}>
+                        href={`/posts/${post.id}`}
+                        aria-label={`فتح الرسالة والتعليقات، ${post.commentCount || 0} تعليقًا`}
+                        title="التعليقات">
                         التعليقات ({post.commentCount || 0})
-                      </button>
+                      </a>
                     </div>
                   </div>
-                  {expandedComments.has(post.id) && (
-                    <section className="comments-panel" aria-label="تعليقات الرسالة">
-                      <h3>التعليقات</h3>
-                      {loadingComments[post.id] && !commentsByPost[post.id] && (
-                        <p className="muted">جارٍ تحميل التعليقات…</p>
-                      )}
-                      {!loadingComments[post.id] && !commentsByPost[post.id]?.loaded && (
-                        <button
-                          className="text-button load-comments"
-                          type="button"
-                          onClick={() => loadComments(post.id)}>
-                          إعادة تحميل التعليقات
-                        </button>
-                      )}
-                      {commentsByPost[post.id]?.items.map((comment) => (
-                        <article className="comment" key={comment.id}>
-                          <p>{comment.text}</p>
-                          <div className="comment-meta">
-                            <b>{comment.name || "شخص مجهول"}</b>
-                            <span>{formatAge(comment.createdAt)}</span>
-                            {adminEnabled && (
-                              <button
-                                className="text-button comment-delete-button"
-                                type="button"
-                                aria-label="حذف التعليق"
-                                disabled={removingCommentId === comment.id}
-                                onClick={() => handleRemoveComment(post.id, comment.id)}>
-                                {removingCommentId === comment.id ? "جارٍ الحذف…" : "حذف"}
-                              </button>
-                            )}
-                          </div>
-                        </article>
-                      ))}
-                      {commentsByPost[post.id] &&
-                        commentsByPost[post.id].items.length === 0 &&
-                        !loadingComments[post.id] && (
-                          <p className="muted">ما فيه تعليقات. كن أول من يكتب.</p>
-                        )}
-                      {commentsByPost[post.id]?.hasMore && (
-                        <button
-                          className="text-button load-comments"
-                          type="button"
-                          disabled={loadingComments[post.id]}
-                          onClick={() =>
-                            loadComments(post.id, commentsByPost[post.id].loadedCount)
-                          }>
-                          {loadingComments[post.id] ? "جارٍ التحميل…" : "تحميل تعليقات أقدم"}
-                        </button>
-                      )}
-                      <button
-                        className="button button-primary comment-compose-trigger"
-                        type="button"
-                        onClick={() => openCommentDialog(post.id)}>
-                        اكتب تعليقًا
-                      </button>
-                    </section>
-                  )}
                 </article>
               );
             })}
@@ -773,6 +1083,7 @@ function App() {
             placeholder="اسم مستعار (اختياري)"
             aria-label="اسم مستعار (اختياري)"
           />
+          <AvatarPicker selectedId={avatarId} onSelect={setAvatarId} />
           <button
             className="button button-primary button-wide"
             type="submit"
@@ -789,13 +1100,6 @@ function App() {
         </button>
         {isComposerOpen && toastElement}
       </dialog>
-
-      {isAtPageBottom && (
-        <button className="share-fab" type="button" onClick={openComposer}>
-          <FaPlus aria-hidden="true" />
-          <span>شارك فكرتك الآن</span>
-        </button>
-      )}
 
       <dialog
         ref={commentDialogRef}
@@ -837,6 +1141,15 @@ function App() {
             maxLength={30}
             placeholder="اسم مستعار (اختياري)"
             aria-label="اسم مستعار للتعليق (اختياري)"
+          />
+          <AvatarPicker
+            selectedId={activeCommentPostId ? commentAvatarIds[activeCommentPostId] || "" : ""}
+            onSelect={(selectedId) =>
+              setCommentAvatarIds((current) => ({
+                ...current,
+                [activeCommentPostId]: selectedId,
+              }))
+            }
           />
           <button
             className="button button-primary button-wide"
