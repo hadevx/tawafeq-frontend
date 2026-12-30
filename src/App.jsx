@@ -401,7 +401,20 @@ function App() {
   function toggleTheme() {
     const nextTheme = isDarkTheme ? "light" : "dark";
     localStorage.setItem("tawafeq-theme", nextTheme);
-    setTheme(nextTheme);
+
+    function applyTheme() {
+      document.documentElement.dataset.theme = nextTheme;
+      setTheme(nextTheme);
+    }
+
+    if (
+      document.startViewTransition &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      document.startViewTransition(applyTheme);
+    } else {
+      applyTheme();
+    }
   }
 
   function handleSearchSubmit(event) {

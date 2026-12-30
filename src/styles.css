@@ -29,6 +29,23 @@
   --surface-glow: rgba(51, 151, 110, 0.08);
 }
 
+::view-transition-old(root) {
+  animation: none;
+}
+
+::view-transition-new(root) {
+  animation: theme-reveal 450ms ease-in-out both;
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at 0 0);
+  }
+  to {
+    clip-path: circle(150vmax at 0 0);
+  }
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
